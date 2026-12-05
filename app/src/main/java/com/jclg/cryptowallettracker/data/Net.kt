@@ -16,7 +16,7 @@ object Net {
             "Chrome/131.0.0.0 Mobile Safari/537.36"
     private const val APP_UA = "CryptoWalletTracker (Android)"
 
-    private val client = OkHttpClient.Builder()
+    val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()

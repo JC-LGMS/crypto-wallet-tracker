@@ -12,7 +12,7 @@ import com.jclg.cryptowallettracker.data.ChartRange
 import com.jclg.cryptowallettracker.data.Coin
 import com.jclg.cryptowallettracker.data.Coins
 import com.jclg.cryptowallettracker.data.Currency
-import com.jclg.cryptowallettracker.data.Decoy
+import com.jclg.cryptowallettracker.data.Bis
 import com.jclg.cryptowallettracker.data.ExportCodec
 import com.jclg.cryptowallettracker.data.HistoryState
 import com.jclg.cryptowallettracker.data.LockCode
@@ -28,6 +28,7 @@ import com.jclg.cryptowallettracker.data.SnapshotStore
 import com.jclg.cryptowallettracker.data.SourceId
 import com.jclg.cryptowallettracker.data.ThemeMode
 import com.jclg.cryptowallettracker.data.Wallet
+import com.jclg.cryptowallettracker.data.WalletPayload
 import com.jclg.cryptowallettracker.data.WalletStore
 import com.jclg.cryptowallettracker.sync.SyncScheduler
 import com.jclg.cryptowallettracker.data.friendly
@@ -68,8 +69,11 @@ data class UiState(
     /** Fichier de portefeuilles illisible : copie `.bad` conservée, rien n'est affiché. */
     val storageError: String? = null,
 ) {
-    fun price(coinId: String): Double? =
-        markets[coinId]?.priceUsd?.let { it * rates.rate(settings.currency) }
+    fun price(coinId: String): Double? {
+        val usd = markets[coinId]?.priceUsd ?: return null
+        val rate = rates.rate(settings.currency) ?: return null
+        return usd * rate
+    }
 
     /** Somme des portefeuilles disponibles ; `incomplete` si un solde ou un cours manque. */
     fun total(): TotalSummary {
@@ -103,15 +107,45 @@ internal fun addressKey(wallet: Wallet): String {
     return "${wallet.coinId}|$address"
 }
 
+/** Valide un import sans toucher à l'état : rend les portefeuilles à ajouter et les refus. */
+internal fun validateImport(
+    payloads: List<WalletPayload>,
+    existing: List<Wallet>,
+): Pair<List<Wallet>, List<String>> {
+    val seen = existing.mapTo(HashSet()) { addressKey(it) }
+    val added = mutableListOf<Wallet>()
+    val rejected = mutableListOf<String>()
+    payloads.forEach { payload ->
+        val wallet = payload.toWallet()
+        val coin = wallet?.coin
+        val reason = when {
+            wallet == null || coin == null -> "crypto inconnue"
+            wallet.address.isBlank() -> "adresse vide"
+            coin.sources.isEmpty() -> "crypto sans source de solde"
+            !coin.matchesAddress(wallet.address) -> "adresse ${coin.symbol} invalide"
+            !seen.add(addressKey(wallet)) -> "déjà présent"
+            else -> null
+        }
+        if (wallet != null && reason == null) {
+            added += wallet
+        } else {
+            rejected += "${coin?.symbol ?: payload.c} ${payload.a.trim().take(12)}… : $reason"
+        }
+    }
+    return added to rejected
+}
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = WalletStore(app)
     private val settingsStore = SettingsStore(app)
     private val snapshotStore = SnapshotStore(app)
-    private val decoyStore = WalletStore(app, "decoy-wallets.json")
-    private val decoySnapshotStore = SnapshotStore(app, "decoy-snapshot.json")
+    private val bisStore = WalletStore(app, "bis-wallets.json")
+    private val bisSnapshotStore = SnapshotStore(app, "bis-snapshot.json")
     private var activeStore = store
     private var activeSnapshotStore = snapshotStore
-    private var decoyMode = false
+    private var bisMode = false
+    /** Incrémenté à chaque bascule : une synchro de l'autre mode ne doit rien écrire. */
+    private var modeGeneration = 0
     /** Session déverrouillée : survit à une rotation, pas à la mort du processus. */
     var unlocked = false
     private val _state = MutableStateFlow(
@@ -125,7 +159,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Le marqueur de session leurre ne survit pas à la mort du processus.
-        settingsStore.setDecoySession(false)
+        settingsStore.setBisSession(false)
         val saved = snapshotStore.load()
         if (saved.balances.isNotEmpty() || saved.markets.isNotEmpty()) {
             _state.update { s ->
@@ -148,25 +182,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Bascule entre les vraies données et celles du mode leurre.
      * Les fichiers sont séparés : rien des vrais portefeuilles n'est modifié.
      */
-    fun setDecoyMode(enabled: Boolean) {
-        if (decoyMode == enabled) return
-        decoyMode = enabled
-        settingsStore.setDecoySession(enabled)
+    fun setBisMode(enabled: Boolean) {
+        if (bisMode == enabled) return
+        bisMode = enabled
+        modeGeneration++
+        settingsStore.setBisSession(enabled)
         if (enabled) {
-            activeStore = decoyStore
-            activeSnapshotStore = decoySnapshotStore
-            val stored = if (decoyStore.exists()) decoyStore.load() else emptyList()
+            activeStore = bisStore
+            activeSnapshotStore = bisSnapshotStore
+            val exists = bisStore.exists()
+            val stored = if (exists) bisStore.load() else emptyList()
             // Versions ≤ 1.11 : adresses factices, remplacées une fois par les vraies.
-            val wallets = stored.filterNot(Decoy::isLegacy).ifEmpty { Decoy.wallets }
+            val wallets = Bis.walletsFor(stored, exists)
             val changed = wallets != stored
-            if (changed) decoyStore.save(wallets)
-            val saved = decoySnapshotStore.load()
+            if (changed) bisStore.save(wallets)
+            val saved = bisSnapshotStore.load()
             val settings = settingsStore.load()
             _state.update { s ->
                 s.copy(
                     wallets = wallets,
                     settings = settings.copy(
-                        homeCharts = settings.decoyHomeCharts ?: Decoy.wallets.map { it.coinId },
+                        homeCharts = settings.bisHomeCharts ?: Bis.wallets.map { it.coinId },
                     ),
                     // Soldes relus si les portefeuilles ont changé : ceux de l'ancienne liste
                     // ne correspondent plus aux adresses.
@@ -179,7 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     importLocked = false,
                     importError = null,
                     importReport = null,
-                    storageError = storageWarning(decoyStore),
+                    storageError = storageWarning(bisStore),
                 )
             }
         } else {
@@ -211,6 +247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val snapshot = _state.value
         val wallets = snapshot.wallets
+        val generation = modeGeneration
 
         val quotesStale = force || snapshot.quotesUpdatedAt.let { it == null || now - it > QUOTES_TTL }
         val toRefresh = wallets.filter { wallet ->
@@ -241,17 +278,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 supervisorScope {
                     if (quotesStale) launch {
                         fetchQuotes(force, failures)
-                        markProgress()
+                        markProgress(generation)
                     }
                     toRefresh.forEach { wallet ->
                         launch {
-                            fetchBalance(wallet, failures)
-                            markProgress()
+                            fetchBalance(wallet, failures, generation)
+                            markProgress(generation)
                         }
                     }
                 }
                 _state.update { s ->
-                    s.copy(syncErrors = (s.syncErrors + failures).distinct())
+                    if (staleGeneration(generation)) s
+                    else s.copy(syncErrors = (s.syncErrors + failures).distinct())
                 }
             } finally {
                 endRefresh()
@@ -263,6 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Pull-to-refresh d'un portefeuille : solde + historique. */
     fun refreshWallet(wallet: Wallet, force: Boolean = true) {
         val failures = Collections.synchronizedList(mutableListOf<String>())
+        val generation = modeGeneration
         _state.update { s ->
             s.copy(
                 balances = s.balances + (
@@ -275,11 +314,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         beginRefresh()
         viewModelScope.launch {
             try {
-                fetchBalance(wallet, failures)
-                markProgress()
-                loadHistory(wallet, force)
+                fetchBalance(wallet, failures, generation)
+                markProgress(generation)
+                loadHistory(wallet, force, generation)
                 _state.update { s ->
-                    s.copy(syncErrors = (s.syncErrors + failures).distinct())
+                    if (staleGeneration(generation)) s
+                    else s.copy(syncErrors = (s.syncErrors + failures).distinct())
                 }
             } finally {
                 endRefresh()
@@ -314,7 +354,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun fetchBalance(wallet: Wallet, failures: MutableList<String>) {
+    private suspend fun fetchBalance(wallet: Wallet, failures: MutableList<String>, generation: Int) {
         val settings = _state.value.settings
         val result = runCatching {
             Balances.balance(wallet, settings.etherscanKey, settings.beaconchainKey)
@@ -335,6 +375,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             s.copy(balances = s.balances + (wallet.id to balance))
         }
         result.exceptionOrNull()?.let { e ->
+            // L'erreur nomme le portefeuille : elle ne doit pas apparaître dans l'autre mode.
+            if (staleGeneration(generation)) return
             val coin = wallet.coin?.symbol ?: wallet.coinId
             val source = wallet.sourceOrFirst?.label ?: "source inconnue"
             failures.add("Solde $coin — $source (${e.friendly()})")
@@ -402,7 +444,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshWallet(updated, force = true)
     }
 
-    fun loadHistory(wallet: Wallet, force: Boolean = false) {
+    fun loadHistory(wallet: Wallet, force: Boolean = false, generation: Int = modeGeneration) {
         val coin = wallet.coin ?: return
         val source = wallet.sourceOrFirst
         val current = _state.value.history[wallet.id]
@@ -447,7 +489,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     onFailure = { previous.copy(loading = false, error = it.friendly()) },
                 )
-                val errors = result.exceptionOrNull()?.let { e ->
+                // L'erreur nomme la crypto : elle ne doit pas apparaître dans l'autre mode.
+                val errors = if (staleGeneration(generation)) s.syncErrors
+                else result.exceptionOrNull()?.let { e ->
                     (s.syncErrors + "Historique ${coin.symbol} — ${source.label} (${e.friendly()})").distinct()
                 } ?: s.syncErrors
                 s.copy(history = s.history + (wallet.id to history), syncErrors = errors)
@@ -469,8 +513,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     lockType = type,
                     lockSalt = "",
                     lockCodeHash = "",
-                    decoyCodeSalt = "",
-                    decoyCodeHash = "",
+                    bisCodeSalt = "",
+                    bisCodeHash = "",
                 )
             }
             return
@@ -479,24 +523,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // PBKDF2 : hors du fil principal, sinon l'interface se fige.
             val (salt, hash) = withContext(Dispatchers.Default) { LockCode.hash(code) }
+            val settings = _state.value.settings
+            val clashes = settings.bisEnabled && withContext(Dispatchers.Default) {
+                LockCode.verify(code, settings.bisCodeSalt, settings.bisCodeHash)
+            }
+            if (clashes) {
+                showMessage("Choisissez un autre code.")
+                return@launch
+            }
             updateSettings {
                 it.copy(
                     lockType = type,
                     lockSalt = salt,
                     lockCodeHash = hash,
                     // Le code de leurre suit le même type d'entrée que le vrai code.
-                    decoyCodeSalt = if (type == previousType) it.decoyCodeSalt else "",
-                    decoyCodeHash = if (type == previousType) it.decoyCodeHash else "",
+                    bisCodeSalt = if (type == previousType) it.bisCodeSalt else "",
+                    bisCodeHash = if (type == previousType) it.bisCodeHash else "",
                 )
             }
         }
     }
 
     /** Enregistre (ou efface) le code qui ouvre les portefeuilles factices. */
-    fun setDecoyCode(code: String) {
+    fun setBisCode(code: String) {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
-            updateSettings { it.copy(decoyCodeSalt = "", decoyCodeHash = "") }
+            updateSettings { it.copy(bisCodeSalt = "", bisCodeHash = "") }
             return
         }
         val settings = _state.value.settings
@@ -513,7 +565,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (salt, hash) = withContext(Dispatchers.Default) { LockCode.hash(trimmed) }
-            updateSettings { it.copy(decoyCodeSalt = salt, decoyCodeHash = hash) }
+            updateSettings { it.copy(bisCodeSalt = salt, bisCodeHash = hash) }
             showMessage("Code enregistré.")
         }
     }
@@ -543,7 +595,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.settings.homeCharts - coinId
         }
         updateSettings {
-            if (decoyMode) it.copy(homeCharts = updated, decoyHomeCharts = updated)
+            if (bisMode) it.copy(homeCharts = updated, bisHomeCharts = updated)
             else it.copy(homeCharts = updated)
         }
     }
@@ -557,7 +609,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = current.toMutableList()
         list.add(to, list.removeAt(from))
         updateSettings {
-            if (decoyMode) it.copy(homeCharts = list, decoyHomeCharts = list)
+            if (bisMode) it.copy(homeCharts = list, bisHomeCharts = list)
             else it.copy(homeCharts = list)
         }
     }
@@ -573,27 +625,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { activeStore.parseImport(text) }
             .onSuccess { payloads ->
                 val existing = _state.value.wallets
-                val seen = existing.mapTo(HashSet()) { addressKey(it) }
-                val added = mutableListOf<Wallet>()
-                val rejected = mutableListOf<String>()
-                payloads.forEach { payload ->
-                    val wallet = payload.toWallet()
-                    val coin = wallet?.coin
-                    val reason = when {
-                        wallet == null || coin == null -> "crypto inconnue"
-                        wallet.address.isBlank() -> "adresse vide"
-                        coin.sources.isEmpty() -> "crypto sans source de solde"
-                        !coin.matchesAddress(wallet.address) -> "adresse ${coin.symbol} invalide"
-                        !seen.add(addressKey(wallet)) -> "déjà présent"
-                        else -> null
-                    }
-                    if (wallet != null && reason == null) {
-                        added += wallet
-                    } else {
-                        val label = "${coin?.symbol ?: payload.c} ${payload.a.trim().take(12)}…"
-                        rejected += "$label : $reason"
-                    }
-                }
+                val (added, rejected) = validateImport(payloads, existing)
                 if (added.isNotEmpty()) {
                     persist(existing + added)
                     sync()
@@ -612,8 +644,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun storageWarning(walletStore: WalletStore): String? = walletStore.badCopy?.let { name ->
-        "Le fichier de portefeuilles était illisible. Une copie est conservée sous $name ; " +
-            "les portefeuilles qu'il contenait ne sont plus affichés."
+        "Le fichier de portefeuilles contenait des données illisibles. Une copie du fichier " +
+            "d'origine est conservée sous $name ; les entrées concernées ne sont pas affichées."
     }
 
     fun exportTo(uri: Uri, code: String = "") {
@@ -697,14 +729,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun markProgress() {
+    private fun markProgress(generation: Int) {
+        if (staleGeneration(generation)) return
         _state.update { it.copy(syncDone = (it.syncDone + 1).coerceAtMost(it.syncTotal)) }
     }
+
+    /** Une synchro commencée dans l'autre mode n'écrit rien : elle nommerait les mauvais portefeuilles. */
+    private fun staleGeneration(generation: Int): Boolean = generation != modeGeneration
 
     private fun updateSettings(block: (Settings) -> Settings) {
         val settings = block(_state.value.settings)
         // En mode leurre, la liste de marchés réelle ne doit jamais être écrasée.
-        val toSave = if (decoyMode) settings.copy(homeCharts = settingsStore.load().homeCharts) else settings
+        val toSave = if (bisMode) settings.copy(homeCharts = settingsStore.load().homeCharts) else settings
         settingsStore.save(toSave)
         _state.update { it.copy(settings = settings) }
     }

@@ -1,5 +1,21 @@
 # Journal des modifications
 
+## 1.15 - 2026-12-06
+
+- Sécurité : les notifications de changement de solde sont masquées sur l'écran verrouillé.
+- Mode leurre : une synchro commencée avant la bascule n'écrit plus ses erreurs dans l'autre jeu de
+  données ; le vrai code ne peut plus être identique au code de leurre ; supprimer tous les
+  portefeuilles ne les fait plus réapparaître ; le code de leurre ne propose plus un schéma inutile
+  quand aucun verrou n'est actif.
+- Cours : la synchro de fond calcule les taux BTC et ETH sans exiger de les suivre ; changer de
+  période n'affiche plus l'ancienne courbe sous le nouveau libellé.
+- Graphiques : une devise sans taux n'est plus convertie à 1,0.
+- Import : une entrée illisible est signalée et copiée en `.bad` au lieu de disparaître en silence.
+- Export : le code de protection est demandé deux fois.
+- Decred : l'historique plafonne les entrées examinées au lieu de lancer des dizaines de requêtes.
+- Divers : QR généré hors du fil principal, poussière affichée sans arrondi à zéro, textes de
+  capacité unifiés, client HTTP des logos partagé.
+
 ## 1.14 - 2026-11-27
 
 - Sécurité : le verrou freine les essais répétés (5 essais, puis une attente doublante jusqu'à
@@ -65,7 +81,7 @@
 - Mode leurre : l'empreinte ou le visage ouvre uniquement les données factices ; le vrai code
   reste nécessaire pour les vraies données.
 - Mode leurre : ajout, modification, suppression, import et export fonctionnent sur un jeu de
-  données séparé (`decoy-wallets.json`) sans toucher aux vrais portefeuilles.
+  données séparé (`bis-wallets.json`) sans toucher aux vrais portefeuilles.
 - Mode leurre : le code peut être modifié depuis les réglages, sans indiquer qu'il s'agit du leurre.
 - Mode leurre : le changelog ne s'ouvre plus en touchant le numéro de version.
 

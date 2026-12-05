@@ -28,10 +28,20 @@ class WalletStore(private val file: File) {
             if (runCatching { file.renameTo(bad) }.getOrDefault(false)) badCopy = bad.name
             return emptyList()
         }
-        // Une seule entrée abîmée ne doit pas effacer les autres.
-        return elements
-            .mapNotNull { runCatching { json.decodeFromJsonElement<Wallet>(it) }.getOrNull() }
-            .mapNotNull(::migrate)
+        // Une seule entrée abîmée ne doit pas effacer les autres, mais elle ne doit pas
+        // disparaître en silence : on garde une copie complète du fichier d'origine.
+        val wallets = ArrayList<Wallet>(elements.size)
+        var dropped = false
+        elements.forEach { element ->
+            val wallet = runCatching { json.decodeFromJsonElement<Wallet>(element) }.getOrNull()
+            val migrated = wallet?.let(::migrate)
+            if (migrated == null) dropped = true else wallets.add(migrated)
+        }
+        if (dropped) {
+            val bad = File(file.parentFile, "${file.name}.bad")
+            if (runCatching { bad.writeText(text) }.isSuccess) badCopy = bad.name
+        }
+        return wallets
     }
 
     /** Les versions 1.0 stockaient un enum `chain` : on le convertit en identifiant de crypto. */

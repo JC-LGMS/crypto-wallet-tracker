@@ -89,7 +89,7 @@ class BalanceSyncWorker(
         )
 
         // En session leurre, une notification révélerait les vrais portefeuilles.
-        if (changes.isNotEmpty() && settings.notifyBalanceChange && !settingsStore.decoySession()) {
+        if (changes.isNotEmpty() && settings.notifyBalanceChange && !settingsStore.bisSession()) {
             notifyChanges(context, changes)
         }
         return Result.success()
@@ -117,6 +117,8 @@ class BalanceSyncWorker(
             .setContentTitle("Solde modifié")
             .setContentText(changes.first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(changes.joinToString("\n")))
+            // Le contenu nomme les portefeuilles et les montants : jamais sur l'écran verrouillé.
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()

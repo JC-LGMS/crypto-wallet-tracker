@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,6 +57,8 @@ import com.jclg.cryptowallettracker.data.Wallet
 import com.jclg.cryptowallettracker.data.WalletPayload
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val qrJson = Json { encodeDefaults = false }
 
@@ -183,16 +189,23 @@ fun WalletQrDialog(wallet: Wallet, onDismiss: () -> Unit) {
     val payload = remember(wallet) {
         runCatching { qrJson.encodeToString(WalletPayload.from(wallet)) }.getOrNull()
     }
-    val bitmap = remember(payload) { payload?.let { qrBitmap(it) } }
+    var bitmap by remember(payload) { mutableStateOf<ImageBitmap?>(null) }
+    var ready by remember(payload) { mutableStateOf(payload == null) }
+    // L'encodage du QR (640 × 640) est trop lourd pour le fil principal.
+    LaunchedEffect(payload) {
+        if (payload != null) bitmap = withContext(Dispatchers.Default) { qrBitmap(payload) }
+        ready = true
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { DialogTitle(wallet.name.ifBlank { wallet.coin?.name ?: "Portefeuille" }, onDismiss) },
         text = {
-            if (bitmap != null) {
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            when {
+                !ready -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                bitmap != null -> Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                     Image(
-                        bitmap = bitmap,
+                        bitmap = bitmap!!,
                         contentDescription = "QR code du portefeuille",
                         modifier = Modifier
                             .fillMaxWidth()
@@ -204,8 +217,7 @@ fun WalletQrDialog(wallet: Wallet, onDismiss: () -> Unit) {
                         textAlign = TextAlign.Center,
                     )
                 }
-            } else {
-                Text("Contenu trop long pour tenir dans un QR code. Raccourcissez le commentaire.")
+                else -> Text("Contenu trop long pour tenir dans un QR code. Raccourcissez le commentaire.")
             }
         },
         confirmButton = {},
@@ -216,6 +228,8 @@ fun WalletQrDialog(wallet: Wallet, onDismiss: () -> Unit) {
 @Composable
 fun ExportCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var code by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var mismatch by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { DialogTitle("Protéger l'export", onDismiss) },
@@ -229,7 +243,10 @@ fun ExportCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
                 )
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { code = it },
+                    onValueChange = {
+                        code = it
+                        mismatch = false
+                    },
                     label = { Text("Code (optionnel)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -238,9 +255,37 @@ fun ExportCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                 )
+                if (code.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = confirmation,
+                        onValueChange = {
+                            confirmation = it
+                            mismatch = false
+                        },
+                        label = { Text("Confirmez le code") },
+                        singleLine = true,
+                        isError = mismatch,
+                        supportingText = if (mismatch) {
+                            { Text("Les codes ne correspondent pas") }
+                        } else {
+                            null
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(code) }) { Text("Exporter") } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (code == confirmation) onConfirm(code) else mismatch = true
+                },
+            ) { Text("Exporter") }
+        },
     )
 }
 

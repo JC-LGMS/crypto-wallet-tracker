@@ -119,13 +119,13 @@ private fun dotAt(position: Offset, width: Float, height: Float): Int? {
         .takeIf { it >= 0 }
 }
 
-enum class UnlockResult { WRONG, REAL, DECOY }
+enum class UnlockResult { WRONG, REAL, BIS }
 
 /** Vérifie le code réel, puis le code de leurre. */
 fun resolveUnlock(code: String, settings: Settings): UnlockResult = when {
     LockCode.verify(code, settings.lockSalt, settings.lockCodeHash) -> UnlockResult.REAL
-    settings.decoyEnabled &&
-        LockCode.verify(code, settings.decoyCodeSalt, settings.decoyCodeHash) -> UnlockResult.DECOY
+    settings.bisEnabled &&
+        LockCode.verify(code, settings.bisCodeSalt, settings.bisCodeHash) -> UnlockResult.BIS
     else -> UnlockResult.WRONG
 }
 

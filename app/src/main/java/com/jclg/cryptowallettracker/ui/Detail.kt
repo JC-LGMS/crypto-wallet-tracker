@@ -55,6 +55,7 @@ import com.jclg.cryptowallettracker.data.HistoryState
 import com.jclg.cryptowallettracker.data.SourceId
 import com.jclg.cryptowallettracker.data.Tx
 import com.jclg.cryptowallettracker.data.Wallet
+import com.jclg.cryptowallettracker.data.capability
 import com.jclg.cryptowallettracker.data.coinAmount
 import com.jclg.cryptowallettracker.data.dateFr
 import com.jclg.cryptowallettracker.data.dateTimeShort
@@ -221,8 +222,7 @@ fun DetailScreen(
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                                 Text(
-                                    wallet.sourceOrFirst?.let { if (it.history) "Solde + transactions" else "Solde uniquement" }
-                                        ?: "",
+                                    wallet.sourceOrFirst?.capability ?: "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -328,7 +328,7 @@ fun DetailScreen(
                             Column(Modifier.padding(12.dp)) {
                                 Text(source.label, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (source.history) "Solde + transactions" else "Solde uniquement",
+                                    source.capability,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

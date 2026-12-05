@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jclg.cryptowallettracker.R
 import com.jclg.cryptowallettracker.data.Coin
+import com.jclg.cryptowallettracker.data.Net
 import com.jclg.cryptowallettracker.data.Point
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,14 +60,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /** Logos récupérés depuis CoinGecko, conservés en mémoire jusqu'à un rafraîchissement manuel. */
 object LogoLoader {
-    private val client = OkHttpClient()
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
     private val failed = ConcurrentHashMap.newKeySet<String>()
     private val versionState = MutableStateFlow(0)
@@ -83,7 +82,7 @@ object LogoLoader {
         cache[url] ?: run {
             if (url in failed) return@run null
             val bitmap = runCatching {
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                Net.client.newCall(Request.Builder().url(url).build()).execute().use { response ->
                     if (!response.isSuccessful) null
                     else BitmapFactory.decodeStream(response.body?.byteStream())?.asImageBitmap()
                 }

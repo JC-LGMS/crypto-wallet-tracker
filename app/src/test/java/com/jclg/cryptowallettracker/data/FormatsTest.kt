@@ -10,6 +10,7 @@ import org.junit.Test
 import com.jclg.cryptowallettracker.ui.UnlockResult
 import com.jclg.cryptowallettracker.ui.addressKey
 import com.jclg.cryptowallettracker.ui.resolveUnlock
+import com.jclg.cryptowallettracker.ui.validateImport
 import java.io.File
 import java.math.BigInteger
 import java.nio.file.Files
@@ -48,30 +49,30 @@ class FormatsTest {
     }
 
     @Test
-    fun decoyCodeIsRecognisedSeparatelyFromTheRealCode() {
+    fun bisCodeIsRecognisedSeparatelyFromTheRealCode() {
         val (salt, hash) = LockCode.hash("1234")
-        val (decoySalt, decoyHash) = LockCode.hash("5678")
+        val (bisSalt, bisHash) = LockCode.hash("5678")
         val settings = Settings(
             lockType = LockType.PIN,
             lockSalt = salt,
             lockCodeHash = hash,
-            decoyCodeSalt = decoySalt,
-            decoyCodeHash = decoyHash,
+            bisCodeSalt = bisSalt,
+            bisCodeHash = bisHash,
         )
         assertEquals(UnlockResult.REAL, resolveUnlock("1234", settings))
-        assertEquals(UnlockResult.DECOY, resolveUnlock("5678", settings))
+        assertEquals(UnlockResult.BIS, resolveUnlock("5678", settings))
         assertEquals(UnlockResult.WRONG, resolveUnlock("0000", settings))
     }
 
     @Test
-    fun decoyWalletsUseRealAddressesForTheirCoin() {
-        assertEquals(4, Decoy.wallets.size)
-        Decoy.wallets.forEach { wallet ->
+    fun bisWalletsUseRealAddressesForTheirCoin() {
+        assertEquals(4, Bis.wallets.size)
+        Bis.wallets.forEach { wallet ->
             val coin = wallet.coin ?: error("crypto inconnue : ${wallet.coinId}")
             assertTrue("${coin.symbol} ${wallet.address}", coin.matchesAddress(wallet.address))
         }
-        assertTrue(Decoy.wallets.none(Decoy::isLegacy))
-        assertTrue(Decoy.isLegacy(Decoy.wallets.first().copy(address = "bc1q" + "0".repeat(38))))
+        assertTrue(Bis.wallets.none(Bis::isLegacy))
+        assertTrue(Bis.isLegacy(Bis.wallets.first().copy(address = "bc1q" + "0".repeat(38))))
     }
 
     @Test
@@ -90,20 +91,20 @@ class FormatsTest {
     }
 
     @Test
-    fun decoyFilesNeverTouchTheRealOnes() {
+    fun bisFilesNeverTouchTheRealOnes() {
         val dir = Files.createTempDirectory("cwt").toFile()
 
         val realWallets = WalletStore(File(dir, "wallets.json"))
-        val decoyWallets = WalletStore(File(dir, "decoy-wallets.json"))
+        val bisWallets = WalletStore(File(dir, "bis-wallets.json"))
         realWallets.save(listOf(Wallet(coinId = "bitcoin", address = "bc1qvrai")))
-        decoyWallets.save(Decoy.wallets)
-        decoyWallets.save(emptyList())
+        bisWallets.save(Bis.wallets)
+        bisWallets.save(emptyList())
         assertEquals(1, realWallets.load().size)
 
         val realSnapshot = SnapshotStore(File(dir, "snapshot.json"))
-        val decoySnapshot = SnapshotStore(File(dir, "decoy-snapshot.json"))
+        val bisSnapshot = SnapshotStore(File(dir, "bis-snapshot.json"))
         realSnapshot.save(BalanceSnapshot(balances = mapOf("w" to BalanceEntry(1.0, 1))))
-        decoySnapshot.save(BalanceSnapshot())
+        bisSnapshot.save(BalanceSnapshot())
         assertEquals(1, realSnapshot.load().balances.size)
     }
 
@@ -142,7 +143,7 @@ class FormatsTest {
         assertEquals(2.0, merged.balances.getValue("w").amount, 0.0)
         assertEquals(2_000L, merged.quotesUpdatedAt)
         assertEquals(10.0, merged.markets.getValue("bitcoin").priceUsd!!, 0.0)
-        assertEquals(1.0, merged.rates.rate(Currency.USD), 0.0)
+        assertEquals(1.0, merged.rates.rate(Currency.USD)!!, 0.0)
     }
 
     @Test
@@ -159,5 +160,75 @@ class FormatsTest {
         assertEquals(30_000L, LockAttempts.delayAfter(6))
         assertEquals(60_000L, LockAttempts.delayAfter(7))
         assertEquals(15 * 60_000L, LockAttempts.delayAfter(20))
+    }
+
+    @Test
+    fun missingRateIsNotConvertedToOne() {
+        assertNull(Rates(mapOf(Currency.EUR to 0.9)).rate(Currency.GBP))
+    }
+
+    @Test
+    fun ratesUseTheQuotedBtcAndEthWhenTheyAreNotTracked() {
+        val rates = Markets.buildRates(
+            markets = mapOf("solana" to Market(priceUsd = 64.0)),
+            fiat = mapOf(Currency.EUR to 0.9),
+            btcUsd = 55_000.0,
+            ethUsd = 1_500.0,
+        )
+        assertEquals(1.0 / 55_000.0, rates.rate(Currency.BTC)!!, 1e-12)
+        assertEquals(1.0 / 1_500.0, rates.rate(Currency.ETH)!!, 1e-12)
+        assertEquals(0.9, rates.rate(Currency.EUR)!!, 0.0)
+        assertNull(rates.rate(Currency.GBP))
+    }
+
+    @Test
+    fun bisListIsSeededOnlyWhenTheFileDoesNotExist() {
+        assertEquals(4, Bis.walletsFor(emptyList(), fileExists = false).size)
+        assertTrue(Bis.walletsFor(emptyList(), fileExists = true).isEmpty())
+        val custom = Bis.wallets.take(2)
+        assertEquals(custom, Bis.walletsFor(custom, fileExists = true))
+        val legacy = Bis.wallets.first().copy(address = "bc1q" + "0".repeat(38))
+        assertEquals(4, Bis.walletsFor(listOf(legacy), fileExists = true).size)
+    }
+
+    @Test
+    fun oneBadWalletEntryIsSetAsideAndReported() {
+        val dir = Files.createTempDirectory("cwt-partial").toFile()
+        val store = WalletStore(File(dir, "wallets.json"))
+        File(dir, "wallets.json").writeText(
+            """[{"coinId":"bitcoin","address":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"},""" +
+                """{"coinId":42}]""",
+        )
+
+        val wallets = store.load()
+        assertEquals(1, wallets.size)
+        assertEquals("wallets.json.bad", store.badCopy)
+        assertTrue(File(dir, "wallets.json.bad").exists())
+    }
+
+    @Test
+    fun importReportsDuplicatesAndInvalidAddresses() {
+        val existing = Wallet(
+            coinId = "bitcoin",
+            address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+        )
+        val (added, rejected) = validateImport(
+            listOf(
+                WalletPayload(c = "bitcoin", a = existing.address),
+                WalletPayload(c = "bitcoin", a = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"),
+                WalletPayload(c = "bitcoin", a = "pas une adresse"),
+                WalletPayload(c = "inconnu", a = "x"),
+            ),
+            listOf(existing),
+        )
+        assertEquals(1, added.size)
+        assertEquals(3, rejected.size)
+    }
+
+    @Test
+    fun dustIsNotRoundedToZero() {
+        assertEquals("0", 0.0.coinAmount())
+        assertEquals("0,00000001", 0.00000001.coinAmount())
+        assertTrue(1e-9.coinAmount().contains("E"))
     }
 }

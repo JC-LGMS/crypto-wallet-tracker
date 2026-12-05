@@ -162,25 +162,33 @@ object Markets {
         return pairs.mapNotNull { (id, pair) -> byPair[pair]?.let { id to it } }.toMap()
     }
 
+    private class Quotes(
+        val fiat: Map<Currency, Double>,
+        val btcUsd: Double,
+        val ethUsd: Double?,
+    )
+
     /**
      * Taux complets pour toutes les devises, ou exception : jamais une devise convertie à 1,0
-     * sans le dire. CoinGecko d'abord, la BCE comble les devises manquantes, BTC/ETH viennent
-     * des cours connus.
+     * sans le dire. CoinGecko d'abord, la BCE comble les devises manquantes ; BTC/ETH viennent
+     * des cours suivis, sinon de la même cotation (ainsi la synchro de fond n'a pas besoin de
+     * suivre BTC et ETH pour calculer leurs taux).
      */
     private suspend fun rates(markets: Map<String, Market>): Rates {
         val now = System.currentTimeMillis()
         ratesCache?.let { (at, cached) -> if (now - at < RATES_TTL) return cached }
 
         return runCatching {
-            val byCurrency = HashMap<Currency, Double>()
-            byCurrency[Currency.USD] = 1.0
-            byCurrency.putAll(runCatching { coinGeckoFiatRates() }.getOrDefault(emptyMap()))
+            // Cotation facultative : si BTC/ETH sont déjà dans les cours, la BCE suffit.
+            val quotes = runCatching { coinGeckoQuotes() }.getOrNull()
+            val byCurrency = buildRates(
+                markets = markets,
+                fiat = quotes?.fiat.orEmpty(),
+                btcUsd = quotes?.btcUsd,
+                ethUsd = quotes?.ethUsd,
+                previous = ratesCache?.second,
+            ).byCurrency.toMutableMap()
             completeFiatFromBce(byCurrency)
-            listOf("bitcoin" to Currency.BTC, "ethereum" to Currency.ETH).forEach { (id, currency) ->
-                val price = markets[id]?.priceUsd
-                if (price != null && price > 0) byCurrency[currency] = 1.0 / price
-                else ratesCache?.second?.byCurrency?.get(currency)?.let { byCurrency[currency] = it }
-            }
             val missing = Currency.entries.filter { it !in byCurrency }
             if (missing.isNotEmpty()) error("taux indisponibles : ${missing.joinToString { it.code }}")
             Rates(byCurrency)
@@ -188,21 +196,46 @@ object Markets {
             .also { ratesCache = now to it }
     }
 
-    /** Fiats déduits des cotations BTC de CoinGecko ; les devises absentes sont simplement omises. */
-    private suspend fun coinGeckoFiatRates(): Map<Currency, Double> {
+    /** Assemble USD, fiats et BTC/ETH ; visible pour les tests. */
+    internal fun buildRates(
+        markets: Map<String, Market>,
+        fiat: Map<Currency, Double>,
+        btcUsd: Double?,
+        ethUsd: Double?,
+        previous: Rates? = null,
+    ): Rates {
+        val byCurrency = HashMap<Currency, Double>()
+        byCurrency[Currency.USD] = 1.0
+        byCurrency.putAll(fiat)
+        val btc = markets["bitcoin"]?.priceUsd?.takeIf { it > 0 } ?: btcUsd?.takeIf { it > 0 }
+        if (btc != null) byCurrency[Currency.BTC] = 1.0 / btc
+        else previous?.byCurrency?.get(Currency.BTC)?.let { byCurrency[Currency.BTC] = it }
+        val eth = markets["ethereum"]?.priceUsd?.takeIf { it > 0 } ?: ethUsd?.takeIf { it > 0 }
+        if (eth != null) byCurrency[Currency.ETH] = 1.0 / eth
+        else previous?.byCurrency?.get(Currency.ETH)?.let { byCurrency[Currency.ETH] = it }
+        return Rates(byCurrency)
+    }
+
+    /** Fiats déduits des cotations BTC de CoinGecko, avec les prix USD de BTC et ETH. */
+    private suspend fun coinGeckoQuotes(): Quotes {
         val text = Net.get(
-            "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,eur,gbp,jpy,cny",
+            "https://api.coingecko.com/api/v3/simple/price" +
+                "?ids=bitcoin,ethereum&vs_currencies=usd,eur,gbp,jpy,cny",
         )
-        val btc = json.parseToJsonElement(text).jsonObject["bitcoin"]?.jsonObject
-            ?: error("taux indisponibles")
+        val root = json.parseToJsonElement(text).jsonObject
+        val btc = root["bitcoin"]?.jsonObject ?: error("taux indisponibles")
         // Un prix USD nul rendrait tous les taux infinis.
         val usd = btc["usd"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }
             ?: error("taux indisponibles")
-        return FIAT.mapNotNull { currency ->
-            btc[currency.code.lowercase()]?.jsonPrimitive?.doubleOrNull
-                ?.takeIf { it > 0 }
-                ?.let { currency to it / usd }
-        }.toMap()
+        return Quotes(
+            fiat = FIAT.mapNotNull { currency ->
+                btc[currency.code.lowercase()]?.jsonPrimitive?.doubleOrNull
+                    ?.takeIf { it > 0 }
+                    ?.let { currency to it / usd }
+            }.toMap(),
+            btcUsd = usd,
+            ethUsd = root["ethereum"]?.jsonObject?.get("usd")?.jsonPrimitive?.doubleOrNull,
+        )
     }
 
     /** Repli : taux de référence de la BCE (Frankfurter, sans clé) pour les devises manquantes. */

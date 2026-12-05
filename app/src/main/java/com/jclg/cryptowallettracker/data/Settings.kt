@@ -20,7 +20,7 @@ data class Settings(
     /** Cryptos affichées sur l'accueil (avec leur mini-courbe 7 j), dans l'ordre choisi. */
     val homeCharts: List<String> = emptyList(),
     /** Liste de marchés propre au mode leurre ; null = jamais modifiée. */
-    val decoyHomeCharts: List<String>? = null,
+    val bisHomeCharts: List<String>? = null,
     /** Période de graphique mémorisée par crypto (nom de ChartRange). */
     val chartRanges: Map<String, String> = emptyMap(),
     /** Synchro de fond toutes les N heures (0 = désactivée). */
@@ -34,11 +34,11 @@ data class Settings(
     val beaconchainKey: String = "",
     val hideBalances: Boolean = false,
     /** Code saisi au verrouillage pour afficher des portefeuilles factices. */
-    val decoyCodeSalt: String = "",
-    val decoyCodeHash: String = "",
+    val bisCodeSalt: String = "",
+    val bisCodeHash: String = "",
 ) {
     val lockEnabled: Boolean get() = lockType != LockType.NONE && lockCodeHash.isNotBlank()
-    val decoyEnabled: Boolean get() = decoyCodeHash.isNotBlank()
+    val bisEnabled: Boolean get() = bisCodeHash.isNotBlank()
 }
 
 class SettingsStore(context: Context) {
@@ -56,10 +56,10 @@ class SettingsStore(context: Context) {
     }.getOrDefault(Settings())
 
     /** Vrai pendant une session « leurre » : le worker de fond ne doit rien notifier de visible. */
-    fun decoySession(): Boolean = prefs.getBoolean(KEY_DECOY_SESSION, false)
+    fun bisSession(): Boolean = prefs.getBoolean(KEY_BIS_SESSION, false)
 
-    fun setDecoySession(active: Boolean) {
-        prefs.edit().putBoolean(KEY_DECOY_SESSION, active).apply()
+    fun setBisSession(active: Boolean) {
+        prefs.edit().putBoolean(KEY_BIS_SESSION, active).apply()
     }
 
     fun save(settings: Settings) {
@@ -74,6 +74,6 @@ class SettingsStore(context: Context) {
     private companion object {
         const val KEY = "settings"
         const val KEY_BACKUP = "settings.backup"
-        const val KEY_DECOY_SESSION = "decoy.session"
+        const val KEY_BIS_SESSION = "bis.session"
     }
 }

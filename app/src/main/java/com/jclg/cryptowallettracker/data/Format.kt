@@ -12,10 +12,13 @@ import kotlin.math.abs
 
 private val symbols = DecimalFormatSymbols(Locale.FRANCE)
 
-/** Montant en unités de la crypto (6 décimales max, sans zéros inutiles). */
-fun Double.coinAmount(): String {
-    val pattern = if (abs(this) >= 1) "#,##0.######" else "0.######"
-    return DecimalFormat(pattern, symbols).format(this)
+/** Montant en unités de la crypto (6 décimales au-dessus de 1, 8 en dessous, notation scientifique pour la poussière). */
+fun Double.coinAmount(): String = when {
+    this == 0.0 -> "0"
+    // En dessous du satoshi, un arrondi afficherait « 0 » : notation scientifique.
+    abs(this) < 0.00000001 -> DecimalFormat("0.####E0", symbols).format(this)
+    abs(this) < 1 -> DecimalFormat("0.########", symbols).format(this)
+    else -> DecimalFormat("#,##0.######", symbols).format(this)
 }
 
 fun Double.money(currency: Currency): String = when (currency) {

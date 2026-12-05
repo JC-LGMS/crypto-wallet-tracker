@@ -364,7 +364,7 @@ object Balances {
         val ids = allIds.take(5)
         val fetcher = TxFetcher()
         val txs = ids.mapNotNull { id -> runCatching { fetcher.toTx(id, address) }.getOrNull() }
-        return HistoryPage(txs, hasMore = allIds.size > ids.size)
+        return HistoryPage(txs, hasMore = allIds.size > txs.size)
     }
 
     private fun owns(output: JsonObject, address: String): Boolean =
@@ -388,9 +388,10 @@ object Balances {
                 if (owns(o, address)) o["value"]?.jsonPrimitive?.doubleOrNull ?: 0.0 else 0.0
             }
 
-            // Montant envoyé = entrées possédées - rendu. On saute le calcul au-delà de 20 entrées.
+            // Montant envoyé = entrées possédées - rendu. On saute le calcul au-delà de 5 entrées :
+            // chaque entrée est une requête HTTP, la fiche n'a pas à en lancer des dizaines.
             val vins = tx["vin"]?.jsonArray
-            val ownIn = if (vins == null || vins.size > 20) null else vins.sumOf { vin ->
+            val ownIn = if (vins == null || vins.size > 5) null else vins.sumOf { vin ->
                 val o = vin.jsonObject
                 val prevId = o["txid"]?.jsonPrimitive?.contentOrNull
                 val prevIndex = o["vout"]?.jsonPrimitive?.intOrNull

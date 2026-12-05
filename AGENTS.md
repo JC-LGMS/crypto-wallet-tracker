@@ -20,8 +20,8 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 `app/proguard-rules.pro` : sans elles l'app plante au démarrage
 (`Failed to create an instance of class androidx.work.impl.WorkDatabase`).
 
-JDK 17+ suffit. `.\gradlew.bat test` lance les 13 tests unitaires (export chiffré,
-verrou, import, adresses, fusion du snapshot). Pas de lint.
+JDK 17+ suffit. `.\gradlew.bat test` lance les 19 tests unitaires (export chiffré,
+verrou, import, adresses, taux, fusion du snapshot, liste du leurre). Pas de lint.
 Vérification = build + installation sur l'émulateur
 (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), puis
 `adb install -r ...`, `adb shell am force-stop com.jclg.cryptowallettracker`.
@@ -84,8 +84,8 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   attente doublante jusqu'à 15 min via `LockAttempts` ; le code du téléphone et l'empreinte ne sont
   plus utilisés), `Settings.backgroundSyncHours` +
   `Settings.notifyBalanceChange` (WorkManager), lien explorateur via `Coin.explorerUrl(adresse)`.
-- Mode leurre : `Decoy` (4 adresses réelles) et fichiers séparés `decoy-wallets.json` /
-  `decoy-snapshot.json` ; `setDecoyMode` pose `decoy.session` (remis à zéro au démarrage) et
+- Mode leurre : `Bis` (4 adresses réelles) et fichiers séparés `bis-wallets.json` /
+  `bis-snapshot.json` ; `setBisMode` pose `bis.session` (remis à zéro au démarrage) et
   `BalanceSyncWorker` ne notifie jamais pendant une session leurre.
 - L'historique est plafonné (20 tx Blockscout/Bitcoin, 5 Decred) ; `HistoryState.hasMore` affiche
   « Seules les N transactions les plus récentes sont affichées » quand la source en contient plus.
@@ -158,7 +158,7 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   Le QR encode un seul payload. `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`.
   Un export fichier avec code est chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import
   détecte le préfixe et demande le code. Le QR n'est jamais chiffré.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.14`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.15`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.

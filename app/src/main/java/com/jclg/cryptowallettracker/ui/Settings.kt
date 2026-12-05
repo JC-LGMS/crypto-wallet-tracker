@@ -49,7 +49,7 @@ private val syncOptions = listOf(0 to "Désactivée", 6 to "6 h", 12 to "12 h", 
 @Composable
 fun SettingsScreen(
     state: UiState,
-    decoy: Boolean = false,
+    bis: Boolean = false,
     onBack: () -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onCurrency: (Currency) -> Unit,
@@ -59,13 +59,13 @@ fun SettingsScreen(
     onBackgroundSync: (Int) -> Unit,
     onNotify: (Boolean) -> Unit,
     onLock: (LockType, String) -> Unit,
-    onDecoyCode: (String) -> Unit,
+    onBisCode: (String) -> Unit,
     onEtherscanKey: (String) -> Unit,
     onBeaconchainKey: (String) -> Unit,
 ) {
     var currencyDialog by remember { mutableStateOf(false) }
     var lockSetup by remember { mutableStateOf<LockType?>(null) }
-    var lockSetupForDecoy by remember { mutableStateOf(false) }
+    var lockSetupForBis by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
 
@@ -197,7 +197,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!decoy) {
+                if (!bis) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LockType.entries.forEach { type ->
                             FilterChip(
@@ -205,7 +205,7 @@ fun SettingsScreen(
                                 onClick = {
                                     if (type == LockType.NONE) onLock(LockType.NONE, "")
                                     else {
-                                        lockSetupForDecoy = false
+                                        lockSetupForBis = false
                                         lockSetup = type
                                     }
                                 },
@@ -216,9 +216,10 @@ fun SettingsScreen(
                 }
                 Surface(
                     onClick = {
-                        lockSetupForDecoy = true
+                        lockSetupForBis = true
                         lockSetup = state.settings.lockType
                     },
+                    enabled = bis || state.settings.lockEnabled,
                     shape = RoundedCornerShape(14.dp),
                     tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth(),
@@ -226,16 +227,15 @@ fun SettingsScreen(
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (decoy) "Modifier le code" else "Code de leurre",
+                                if (bis) "Modifier le code" else "Code de leurre",
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                             Text(
-                                if (decoy) {
-                                    "Appuyez pour changer"
-                                } else if (state.settings.decoyEnabled) {
-                                    "Défini — ouvre 4 portefeuilles factices"
-                                } else {
-                                    "Aucun"
+                                when {
+                                    bis -> "Appuyez pour changer"
+                                    !state.settings.lockEnabled -> "Activez d'abord un PIN ou un schéma"
+                                    state.settings.bisEnabled -> "Défini — ouvre 4 portefeuilles factices"
+                                    else -> "Aucun"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -244,8 +244,8 @@ fun SettingsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                     }
                 }
-                if (!decoy && state.settings.decoyEnabled) {
-                    TextButton(onClick = { onDecoyCode("") }) {
+                if (!bis && state.settings.bisEnabled) {
+                    TextButton(onClick = { onBisCode("") }) {
                         Text("Désactiver le code de leurre")
                     }
                 }
@@ -309,7 +309,7 @@ fun SettingsScreen(
             type = type,
             onConfirm = { code ->
                 lockSetup = null
-                if (lockSetupForDecoy) onDecoyCode(code) else onLock(type, code)
+                if (lockSetupForBis) onBisCode(code) else onLock(type, code)
             },
             onDismiss = { lockSetup = null },
         )

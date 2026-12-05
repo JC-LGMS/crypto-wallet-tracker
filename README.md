@@ -13,17 +13,9 @@ une clé d'affichage (lecture seule) est aussi stockée.
 - Plusieurs portefeuilles par crypto, avec nom et commentaire ; les adresses restent sur la fiche.
 - **Verrouillage** de l'application par PIN ou schéma dessiné, propre à l'application ; après 5
   essais, l'attente double jusqu'à 15 minutes.
-- **Mode leurre** : un second code au verrouillage ouvre 4 portefeuilles factices (adresses publiques
-  réelles, soldes lus sur la chaîne), avec leur propre historique, import et export (marchés et cours
-  réels).
-  L'empreinte ou le visage n'ouvre que ce jeu factice ; le vrai code ouvre les vrais portefeuilles.
-  Rien n'indique le mode leurre dans l'interface, et la version affichée n'y ouvre pas le changelog.
-  Les fichiers sont séparés (`decoy-wallets.json`, `decoy-snapshot.json`) : les vrais ne sont jamais
-  écrits. C'est un masquage, pas un chiffrement : les vrais fichiers restent lisibles avec un accès
-  root ou une sauvegarde.
 - **Soldes masquables** d'un appui sur l'icône œil (total, portefeuilles, fiche).
 - **Synchro en arrière-plan** toutes les 6, 12 ou 24 h (même application fermée) et **notification** en
-  cas de changement de solde (jamais pendant une session leurre).
+  cas de changement de solde (jamais pendant la session ouverte par le second code).
 - Ajout d'un portefeuille par saisie de l'adresse **ou scan d'un QR code** (caméra de l'appareil) ;
   icône QR à côté de l'adresse pour la partager.
 - Lien vers l'explorateur de la blockchain depuis chaque fiche (mempool.space, Blockscout, xrpscan…).
@@ -57,20 +49,21 @@ une clé d'affichage (lecture seule) est aussi stockée.
 - Appui long sur un portefeuille : le déplacer vers le haut ou le bas, ou le supprimer. Appui long sur
   un graphique : même choix ; le bouton + à côté de « Marchés » en ajoute un. L'ordre des deux listes
   est mémorisé.
-- Page À propos (en haut des réglages), changelog, version affichée `v1.14`.
+- Un second code au verrouillage peut ouvrir des portefeuilles pas à nous.
+- Page À propos (en haut des réglages), changelog, version affichée `v1.15`.
 
 ## Installation
 
 APK de release signé :
 
 ```
-app/build/outputs/apk/release/CryptoWalletTracker-v1.14-release.apk
+app/build/outputs/apk/release/CryptoWalletTracker-v1.15-release.apk
 ```
 
 Transférer sur le téléphone et autoriser l'installation de sources inconnues. Ou :
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.14-release.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.15-release.apk
 ```
 
 Une version de debug (`app/build/outputs/apk/debug/app-debug.apk`) est aussi produite pour les tests.
@@ -103,10 +96,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat assembleRelease
 ```
 
-L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.14-release.apk` (signé,
+L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.15-release.apk` (signé,
 optimisé par R8). `assembleDebug` produit `app/build/outputs/apk/debug/app-debug.apk`.
 Les SDK 34 et build-tools 34.0.0 restent installés pour les autres projets.
 
 ## Version
 
-`1.14` — voir `app/src/main/assets/CHANGELOG.md`.
+`1.15` — voir `app/src/main/assets/CHANGELOG.md`.

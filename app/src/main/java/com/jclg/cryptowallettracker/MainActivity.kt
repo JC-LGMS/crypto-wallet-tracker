@@ -71,7 +71,7 @@ class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by lazy { ViewModelProvider(this)[AppViewModel::class.java] }
     private var pendingExportCode = ""
     /** Vrai si la session affichait les données factices ; restauré avant le premier rendu. */
-    var decoySession = false
+    var bisSession = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -85,8 +85,8 @@ class MainActivity : FragmentActivity() {
         pendingExportCode = savedInstanceState?.getString(KEY_EXPORT_CODE).orEmpty()
         // Le ViewModel est neuf après une mort du processus : on le met sur le leurre
         // avant setContent, sinon les vrais portefeuilles apparaissent une fraction de seconde.
-        decoySession = savedInstanceState?.getBoolean(KEY_DECOY) == true
-        if (decoySession) vm.setDecoyMode(true)
+        bisSession = savedInstanceState?.getBoolean(KEY_BIS) == true
+        if (bisSession) vm.setBisMode(true)
         setContent {
             val state by vm.state.collectAsState()
             AppTheme(state.settings.theme) {
@@ -99,7 +99,7 @@ class MainActivity : FragmentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_EXPORT_CODE, pendingExportCode)
-        outState.putBoolean(KEY_DECOY, decoySession)
+        outState.putBoolean(KEY_BIS, bisSession)
     }
 
     /** Export JSON : requestCode fixe (les ActivityResultLauncher de Compose provoquaient un crash). */
@@ -194,7 +194,7 @@ class MainActivity : FragmentActivity() {
         const val RC_IMPORT = 1002
         const val RC_NOTIFICATIONS = 1003
         const val KEY_EXPORT_CODE = "pendingExportCode"
-        const val KEY_DECOY = "decoySession"
+        const val KEY_BIS = "bisSession"
         val AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK
     }
 }
@@ -209,7 +209,7 @@ private fun App(vm: AppViewModel, state: UiState) {
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     var currencyOpen by rememberSaveable { mutableStateOf(false) }
     var qrWallet by remember { mutableStateOf<Wallet?>(null) }
-    var decoy by rememberSaveable { mutableStateOf(activity?.decoySession == true) }
+    var bis by rememberSaveable { mutableStateOf(activity?.bisSession == true) }
 
     // Pas de rememberSaveable : après une mort du processus, le code est redemandé.
     var unlocked by remember { mutableStateOf(vm.unlocked) }
@@ -218,9 +218,9 @@ private fun App(vm: AppViewModel, state: UiState) {
     var canUseDeviceLock by remember { mutableStateOf(activity?.canUseDeviceLock() == true) }
 
     // Maintient le ViewModel sur le bon jeu de données, même après restauration du processus.
-    LaunchedEffect(decoy) {
-        vm.setDecoyMode(decoy)
-        activity?.decoySession = decoy
+    LaunchedEffect(bis) {
+        vm.setBisMode(bis)
+        activity?.bisSession = bis
     }
 
     LaunchedEffect(state.message) {
@@ -260,8 +260,8 @@ private fun App(vm: AppViewModel, state: UiState) {
                 {
                     // L'empreinte ou le visage ouvre uniquement les données factices.
                     activity?.promptDeviceUnlock {
-                        decoy = true
-                        vm.setDecoyMode(true)
+                        bis = true
+                        vm.setBisMode(true)
                         route = "home"
                         qrWallet = null
                         changelogOpen = false
@@ -273,10 +273,10 @@ private fun App(vm: AppViewModel, state: UiState) {
                 null
             },
             onUnlocked = { result ->
-                val isDecoy = result == UnlockResult.DECOY
-                decoy = isDecoy
-                vm.setDecoyMode(isDecoy)
-                if (isDecoy) {
+                val isBis = result == UnlockResult.BIS
+                bis = isBis
+                vm.setBisMode(isBis)
+                if (isBis) {
                     route = "home"
                     qrWallet = null
                     changelogOpen = false
@@ -303,7 +303,7 @@ private fun App(vm: AppViewModel, state: UiState) {
                     activity?.launchExport(name, code)
                 },
                 onImportFile = { activity?.launchImport() },
-                onVersionClick = { if (!decoy) changelogOpen = true },
+                onVersionClick = { if (!bis) changelogOpen = true },
                 onPickCurrency = { currencyOpen = true },
                 onRefreshLogos = { vm.refreshLogos() },
                 onToggleHidden = { vm.setHideBalances(!state.settings.hideBalances) },
@@ -315,27 +315,27 @@ private fun App(vm: AppViewModel, state: UiState) {
 
             route == "settings" -> SettingsScreen(
                 state = state,
-                decoy = decoy,
+                bis = bis,
                 onBack = { route = "home" },
                 onTheme = vm::setTheme,
                 onCurrency = vm::setCurrency,
                 onPriceSource = vm::setPriceSource,
                 onAbout = { route = "about" },
-                onVersionClick = { if (!decoy) changelogOpen = true },
+                onVersionClick = { if (!bis) changelogOpen = true },
                 onBackgroundSync = vm::setBackgroundSyncHours,
                 onNotify = { enabled ->
                     if (enabled) activity?.requestNotificationPermission()
                     else vm.setNotifyBalanceChange(false)
                 },
                 onLock = { type, code ->
-                    if (decoy) {
-                        vm.setDecoyCode(code)
+                    if (bis) {
+                        vm.setBisCode(code)
                     } else {
                         vm.setLock(type, code)
                         unlocked = true
                     }
                 },
-                onDecoyCode = vm::setDecoyCode,
+                onBisCode = vm::setBisCode,
                 onEtherscanKey = vm::setEtherscanKey,
                 onBeaconchainKey = vm::setBeaconchainKey,
             )

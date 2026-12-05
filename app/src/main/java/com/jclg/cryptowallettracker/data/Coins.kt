@@ -62,6 +62,9 @@ enum class SourceId(val label: String, val history: Boolean) {
     DCRDATA("dcrdata", true),
 }
 
+/** Ce que l'écran peut annoncer pour une source, en un seul endroit. */
+val SourceId.capability: String get() = if (history) "Solde + transactions" else "Solde uniquement"
+
 data class Coin(
     val id: String,
     val symbol: String,
@@ -80,8 +83,7 @@ data class Coin(
     val capabilities: String
         get() = when {
             sources.isEmpty() -> "Cours seulement"
-            sources.any { it.history } -> "Solde + transactions"
-            else -> "Solde"
+            else -> (sources.firstOrNull { it.history } ?: sources.first()).capability
         }
 
     fun matchesAddress(address: String): Boolean = pattern.matches(address.trim())

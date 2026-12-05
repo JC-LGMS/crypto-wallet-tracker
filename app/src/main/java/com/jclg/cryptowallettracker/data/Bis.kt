@@ -5,22 +5,22 @@ package com.jclg.cryptowallettracker.data
  * ceux des autres portefeuilles. Aucune clé n'est détenue : rien ne peut être dépensé.
  * Un solde peut évidemment changer : c'est le vrai solde de l'adresse qui est affiché.
  */
-object Decoy {
+object Bis {
     val wallets = listOf(
         Wallet(
-            id = "decoy-bitcoin", coinId = "bitcoin", source = SourceId.MEMPOOL,
+            id = "bis-bitcoin", coinId = "bitcoin", source = SourceId.MEMPOOL,
             address = "bc1qq4xt5s3rjxmt8kvd8d3qxtra92nagj88922taw", name = "Épargne",
         ),
         Wallet(
-            id = "decoy-ethereum", coinId = "ethereum", source = SourceId.BLOCKSCOUT,
+            id = "bis-ethereum", coinId = "ethereum", source = SourceId.BLOCKSCOUT,
             address = "0x71ee6a81718fe1240cd24f43752145d4cce44e2c", name = "Principal",
         ),
         Wallet(
-            id = "decoy-solana", coinId = "solana", source = SourceId.SOLANA,
+            id = "bis-solana", coinId = "solana", source = SourceId.SOLANA,
             address = "83TSSS7qojPowqrrvH23mCrhEJjnJG2ygaf7FEq9ZgKC", name = "Courant",
         ),
         Wallet(
-            id = "decoy-ripple", coinId = "ripple", source = SourceId.RIPPLE,
+            id = "bis-ripple", coinId = "ripple", source = SourceId.RIPPLE,
             address = "rUjd8QPJZdhrNWw1cnJkGjoSuxFvQC6dwe", name = "Réserve",
         ),
     )
@@ -34,4 +34,14 @@ object Decoy {
     )
 
     fun isLegacy(wallet: Wallet): Boolean = wallet.address in legacyAddresses
+
+    /**
+     * Liste du leurre à afficher. Fichier absent : les quatre portefeuilles par défaut.
+     * Une liste volontairement vide reste vide (une suppression ne doit pas être annulée).
+     */
+    fun walletsFor(stored: List<Wallet>, fileExists: Boolean): List<Wallet> = when {
+        stored.any(::isLegacy) -> stored.filterNot(::isLegacy).ifEmpty { wallets }
+        stored.isEmpty() && !fileExists -> wallets
+        else -> stored
+    }
 }

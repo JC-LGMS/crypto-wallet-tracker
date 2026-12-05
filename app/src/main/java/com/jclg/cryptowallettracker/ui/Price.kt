@@ -65,10 +65,10 @@ fun PriceScreen(
         .firstOrNull { it.name == state.settings.chartRanges[coin.id] }
         ?: ChartRange.D7
 
-    var data by remember(coin.id) { mutableStateOf<ChartData?>(null) }
-    var loading by remember(coin.id) { mutableStateOf(true) }
-    var refreshing by remember(coin.id) { mutableStateOf(false) }
-    var error by remember(coin.id) { mutableStateOf<String?>(null) }
+    var data by remember(coin.id, range) { mutableStateOf<ChartData?>(null) }
+    var loading by remember(coin.id, range) { mutableStateOf(true) }
+    var refreshing by remember(coin.id, range) { mutableStateOf(false) }
+    var error by remember(coin.id, range) { mutableStateOf<String?>(null) }
     var selected by remember(coin.id, range) { mutableStateOf<Int?>(null) }
     var requestId by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -106,7 +106,10 @@ fun PriceScreen(
         load(force = false)
     }
 
-    val display = remember(data, rate) { data?.points?.map { Point(it.time, it.value * rate) }.orEmpty() }
+    val display = remember(data, rate) {
+        if (rate == null) emptyList()
+        else data?.points?.map { Point(it.time, it.value * rate) }.orEmpty()
+    }
 
     Scaffold(
         topBar = {

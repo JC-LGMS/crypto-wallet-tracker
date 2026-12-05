@@ -106,5 +106,6 @@ data class Market(
 /** Taux de conversion depuis 1 USD (BTC/ETH = quantité de crypto). */
 @Serializable
 data class Rates(val byCurrency: Map<Currency, Double>) {
-    fun rate(currency: Currency): Double = byCurrency[currency] ?: 1.0
+    /** null = taux inconnu : mieux vaut ne rien afficher qu'un montant faux. */
+    fun rate(currency: Currency): Double? = byCurrency[currency]
 }

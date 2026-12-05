@@ -46,6 +46,7 @@ import com.jclg.cryptowallettracker.data.Coins
 import com.jclg.cryptowallettracker.data.SourceId
 import com.jclg.cryptowallettracker.data.Wallet
 import com.jclg.cryptowallettracker.data.WalletCodec
+import com.jclg.cryptowallettracker.data.capability
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,7 +138,7 @@ fun EditScreen(
             } else {
                 Text("Ce qui sera affiché", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    capabilityText(source),
+                    source?.capability ?: "Cours seulement",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -157,8 +158,7 @@ fun EditScreen(
                         }
                     }
                     Text(
-                        "Source choisie : ${source?.label} — " +
-                            if (source?.history == true) "solde + transactions" else "solde uniquement",
+                        "Source choisie : ${source?.label} — ${source?.capability?.lowercase()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -303,10 +303,4 @@ fun EditScreen(
             onDismiss = { coinDialog = false },
         )
     }
-}
-
-private fun capabilityText(source: SourceId?): String = when {
-    source == null -> "Cours seulement"
-    source.history -> "Solde et transactions"
-    else -> "Solde uniquement (pas d'historique)"
 }
