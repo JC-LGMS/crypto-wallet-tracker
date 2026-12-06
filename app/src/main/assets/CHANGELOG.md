@@ -1,19 +1,19 @@
 # Journal des modifications
 
-## 1.19 - 2026-12-06
+## 1.19 - 2026-12-07
 
 - Export/import : le fichier contient désormais les marchés de l'accueil et les réglages (thème,
   devise, source des cours, périodes des graphiques, synchro de fond, notifications, clés API), hors
-  verrou et code bis. Un ancien fichier reste lisible ; le QR reste un portefeuille unique. En mode
-  bis, l'export et l'import portent les marchés de ce jeu et les réglages partagés, sans message
-  spécifique.
+  verrou et code de leurre. Un ancien fichier reste lisible ; le QR reste un portefeuille unique. En
+  mode leurre, l'export et l'import portent les marchés de ce jeu et les réglages partagés, sans
+  message spécifique.
 
 ## 1.18 - 2026-12-06
 
-- Sécurité : les fichiers de portefeuilles, le snapshot, le jeu bis et les réglages (clés API, verrou)
-  sont chiffrés en AES-GCM avec une clé non exportable du Keystore Android. Les fichiers en clair des
-  versions précédentes sont migrés au premier lancement. Une copie brute des fichiers ne s'ouvre plus
-  sur un autre appareil : utilisez l'export (avec un code) pour changer de téléphone.
+- Sécurité : les fichiers de portefeuilles, le snapshot, le jeu de leurre et les réglages (clés API,
+  verrou) sont chiffrés en AES-GCM avec une clé non exportable du Keystore Android. Les fichiers en
+  clair des versions précédentes sont migrés au premier lancement. Une copie brute des fichiers ne
+  s'ouvre plus sur un autre appareil : utilisez l'export (avec un code) pour changer de téléphone.
 - Sauvegarde : le nuage et la migration d'appareil à appareil sont explicitement exclus.
 - Fiche graphique : le grand prix affiché est celui du dernier point de la courbe, plus deux prix
   différents sur le même écran.

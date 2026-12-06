@@ -22,7 +22,8 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 
 JDK 17+ suffit. `.\gradlew.bat test` lance les 29 tests unitaires (export chiffré
 (portefeuilles, marchés, réglages), verrou, import, adresses, chiffrement, stockage, taux, fusion du
-snapshot, liste du leurre). Pas de lint.
+snapshot, liste du leurre). Pas de lint. La CI (`.github/workflows/ci.yml`) exécute
+`testDebugUnitTest` sur chaque push et PR.
 Vérification = build + installation sur l'émulateur
 (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), puis
 `adb install -r ...`, `adb shell am force-stop com.jclg.cryptowallettracker`.
@@ -58,7 +59,8 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
 - `sync/BalanceSyncWorker.kt` : Worker périodique (WorkManager) + `SyncScheduler`.
 - `ui/` : `Home.kt`, `Detail.kt`, `Edit.kt`, `Price.kt` (graphique), `Settings.kt`, `About.kt`,
   `Dialogs.kt`, `Theme.kt`, `Components.kt`, `Scrollbars.kt`.
-- `data/Settings.kt` (`SharedPreferences` JSON) et `data/WalletStore.kt` (`filesDir/wallets.json`).
+- `data/Settings.kt` (`SharedPreferences` JSON chiffré) et `data/WalletStore.kt`
+  (`filesDir/wallets.json` chiffré).
 - `data/StoreCrypto.kt` : chiffrement AES-GCM des fichiers de stockage, clé non exportable du
   Keystore Android (`cwt-store`) ; les tests JVM injectent `PlainFileCrypto`.
 - `Wallet` stocke `coinId` + `source` ; les anciens fichiers 1.0 (`chain: ETHEREUM`) sont migrés au

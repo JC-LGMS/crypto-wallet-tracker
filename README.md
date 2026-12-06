@@ -41,8 +41,8 @@ une clé d'affichage (lecture seule) est aussi stockée.
   crypto. L'accueil n'affiche que les cryptos ajoutées avec le + de la section Marchés.
 - Historique des transactions pour Ethereum (source Blockscout), Bitcoin et Decred, avec lien vers
   l'explorateur et message quand seules les transactions les plus récentes sont affichées.
-- Export / import des portefeuilles, des marchés de l'accueil et des réglages (hors verrou et code
-  bis) par fichier JSON ; le QR d'une fiche reste un portefeuille unique. Un **code optionnel**
+- Export / import des portefeuilles, des marchés de l'accueil et des réglages (hors verrou et second
+  code) par fichier JSON ; le QR d'une fiche reste un portefeuille unique. Un **code optionnel**
   chiffre l'export (AES-GCM) et est demandé à l'import.
 - **Fichiers de stockage chiffrés** : portefeuilles, soldes, jeu ouvert par le second code et
   réglages (clés API, verrou) sont chiffrés en AES-GCM avec une clé non exportable du Keystore
