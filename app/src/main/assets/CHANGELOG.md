@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 1.16 - 2026-12-06
+
+- Licence : passage sous GNU AGPL-3.0-only, avec licence commerciale sur demande (LICENSING.md) ;
+  en-têtes SPDX dans les sources.
+
 ## 1.15 - 2026-12-06
 
 - Sécurité : les notifications de changement de solde sont masquées sur l'écran verrouillé.

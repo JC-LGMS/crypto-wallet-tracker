@@ -50,14 +50,14 @@ une clé d'affichage (lecture seule) est aussi stockée.
   un graphique : même choix ; le bouton + à côté de « Marchés » en ajoute un. L'ordre des deux listes
   est mémorisé.
 - Un second code au verrouillage peut ouvrir des portefeuilles pas à nous.
-- Page À propos (en haut des réglages), changelog, version affichée `v1.15`.
+- Page À propos (en haut des réglages), changelog, version affichée `v1.16`.
 
 ## Installation
 
 APK de release signé :
 
 ```
-app/build/outputs/apk/release/CryptoWalletTracker-v1.15-release.apk
+app/build/outputs/apk/release/CryptoWalletTracker-v1.16-release.apk
 ```
 
 Transférer sur le téléphone et autoriser l'installation de sources inconnues. Ou :
@@ -96,10 +96,25 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat assembleRelease
 ```
 
-L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.15-release.apk` (signé,
+L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.16-release.apk` (signé,
 optimisé par R8). `assembleDebug` produit `app/build/outputs/apk/debug/app-debug.apk`.
 Les SDK 34 et build-tools 34.0.0 restent installés pour les autres projets.
 
 ## Version
 
-`1.15` — voir `app/src/main/assets/CHANGELOG.md`.
+`1.16` — voir `app/src/main/assets/CHANGELOG.md`.
+
+## Licence
+
+Copyright © 2026 Jean-Cyril Poiraud.
+
+Crypto Wallet Tracker est distribué sous **GNU Affero General Public License
+v3.0, et rien d'autre** — `AGPL-3.0-only`, pas « ou toute version ultérieure »
+(voir `LICENSE`) : usage, modification et redistribution libres, à condition de
+conserver les mentions de copyright et de mettre le code source correspondant à
+disposition — y compris quand le logiciel est proposé en service réseau. Le code
+source de cette application est ce dépôt.
+
+Un **usage commercial sans les obligations de l'AGPL** (intégration dans un
+produit fermé, service en ligne sans publication des sources) demande une
+**licence commerciale**, délivrée sur demande : voir `LICENSING.md`.
