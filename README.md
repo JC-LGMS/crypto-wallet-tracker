@@ -29,9 +29,8 @@ une clé d'affichage (lecture seule) est aussi stockée.
   une icône d'avertissement.
 - Menu ⋮ → « Mettre à jour les logos » pour recharger les logos des cryptos.
 - Données conservées hors ligne : une synchro ratée garde les anciennes valeurs et affiche une alerte
-  précisant la donnée et la source en cause. Rafraîchissement automatique toutes les 24 h (cours,
-  soldes, historique, graphiques longs) ou toutes les heures (graphiques courts), uniquement quand
-  l'application est ouverte.
+  précisant la donnée et la source en cause. Cours et graphiques sont rafraîchis toutes les
+  10 minutes tant que l'application est ouverte ; soldes et historique toutes les 24 h.
 - Choix de la **source de données** par portefeuille (RPC, explorateur…), avec ce qui est disponible
   (solde seul ou solde + transactions) indiqué à l'ajout et modifiable ensuite. Ethereum ajoute
   etherscan.io et beaconcha.in, qui demandent une clé API gratuite (Réglages › Clés API).
@@ -50,20 +49,20 @@ une clé d'affichage (lecture seule) est aussi stockée.
   un graphique : même choix ; le bouton + à côté de « Marchés » en ajoute un. L'ordre des deux listes
   est mémorisé.
 - Un second code au verrouillage peut ouvrir des portefeuilles pas à nous.
-- Page À propos (en haut des réglages), changelog, version affichée `v1.16`.
+- Page À propos (en haut des réglages), changelog, version affichée `v1.17`.
 
 ## Installation
 
 APK de release signé :
 
 ```
-app/build/outputs/apk/release/CryptoWalletTracker-v1.16-release.apk
+app/build/outputs/apk/release/CryptoWalletTracker-v1.17-release.apk
 ```
 
 Transférer sur le téléphone et autoriser l'installation de sources inconnues. Ou :
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.15-release.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.17-release.apk
 ```
 
 Une version de debug (`app/build/outputs/apk/debug/app-debug.apk`) est aussi produite pour les tests.
@@ -82,9 +81,9 @@ Une version de debug (`app/build/outputs/apk/debug/app-debug.apk`) est aussi pro
 - **Cours et graphiques** : CoinGecko limite l'historique public à **365 jours** (erreur 401 au-delà).
   Les périodes 2 ans, 5 ans et max utilisent donc Binance (ou Kraken pour Monero/Decred) ; la source
   réellement utilisée est indiquée sous le graphique.
-- Les données sont conservées jusqu'à une synchro réussie : cours, taux, soldes et historique sont
-  revalidés toutes les 24 h, les graphiques courts toutes les heures, les longs toutes les 24 h.
-  Une synchro ratée garde l'ancienne valeur et affiche une alerte (donnée + source).
+- Les données sont conservées jusqu'à une synchro réussie : cours, taux et graphiques sont
+  revalidés toutes les 10 minutes tant que l'application est ouverte ; soldes et historique toutes
+  les 24 h. Une synchro ratée garde l'ancienne valeur et affiche une alerte (donnée + source).
 
 ## Compilation
 
@@ -96,13 +95,13 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat assembleRelease
 ```
 
-L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.16-release.apk` (signé,
+L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.17-release.apk` (signé,
 optimisé par R8). `assembleDebug` produit `app/build/outputs/apk/debug/app-debug.apk`.
 Les SDK 34 et build-tools 34.0.0 restent installés pour les autres projets.
 
 ## Version
 
-`1.16` — voir `app/src/main/assets/CHANGELOG.md`.
+`1.17` — voir `app/src/main/assets/CHANGELOG.md`.
 
 ## Licence
 

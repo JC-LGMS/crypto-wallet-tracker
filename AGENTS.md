@@ -100,13 +100,13 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
 - CoinGecko public : ~5 à 15 requêtes/minute et **365 jours d'historique maximum** (HTTP 401 au-delà).
   D'où Binance/Kraken pour 2 ans, 5 ans et max.
 - Politique de synchronisation (à respecter) :
-  - cours, variations 24 h, mini-courbes et taux : revalidés toutes les **24 h** au lancement et à
-    chaque retour au premier plan (`AppViewModel.sync(force = false)`), ou immédiatement sur
-    pull-to-refresh / bouton (force).
+  - cours, variations 24 h, mini-courbes et taux : revalidés toutes les **10 min** au lancement, à
+    chaque retour au premier plan et par le minuteur tant que l'application est visible
+    (`AppViewModel.sync(force = false)`, `QUOTES_TTL`), ou immédiatement sur pull-to-refresh / bouton.
   - solde et historique d'un portefeuille : **24 h** par portefeuille (`WALLET_TTL`), conservés
     indéfiniment en mémoire et réaffichés tels quels si une synchro échoue.
-  - graphiques : **1 h** pour 1 h → 30 j, **24 h** pour 1 an → max ; jamais préchargés hors de la
-    page de graphique.
+  - graphiques : **10 min** quelle que soit la période ; jamais préchargés hors de la page de
+    graphique.
   - logos : gardés toute la session ; le menu « Mettre à jour les logos » force le rechargement
     (`LogoLoader.clear()`).
   - graphiques : 100 entrées en mémoire ; au-delà, la plus ancienne est évincée (jamais de
@@ -158,7 +158,7 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   Le QR encode un seul payload. `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`.
   Un export fichier avec code est chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import
   détecte le préfixe et demande le code. Le QR n'est jamais chiffré.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.15`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.17`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.

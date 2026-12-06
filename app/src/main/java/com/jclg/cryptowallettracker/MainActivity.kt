@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -67,6 +68,9 @@ import com.jclg.cryptowallettracker.ui.resolveUnlock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
@@ -233,17 +237,36 @@ private fun App(vm: AppViewModel, state: UiState) {
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var quotesJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> vm.sync(force = false)
+                Lifecycle.Event.ON_START -> {
+                    vm.sync(force = false)
+                    // Tant que l'app est visible, les cours suivent le graphique (verrouillé : rien à voir).
+                    quotesJob?.cancel()
+                    quotesJob = scope.launch {
+                        while (true) {
+                            delay(AppViewModel.QUOTES_TTL / 2)
+                            if (unlocked) vm.refreshQuotes()
+                        }
+                    }
+                }
                 Lifecycle.Event.ON_RESUME -> canUseDeviceLock = activity?.canUseDeviceLock() == true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> if (lockEnabled) unlocked = false
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    quotesJob?.cancel()
+                    quotesJob = null
+                    if (lockEnabled) unlocked = false
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            quotesJob?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     BackHandler(enabled = route != "home") {
@@ -396,6 +419,8 @@ private fun App(vm: AppViewModel, state: UiState) {
                 if (coin == null) {
                     route = "home"
                 } else {
+                    // Aligne la valeur affichée sur la courbe que l'on va charger.
+                    LaunchedEffect(coin.id) { vm.refreshQuotes(force = true) }
                     PriceScreen(
                         coin = coin,
                         state = state,

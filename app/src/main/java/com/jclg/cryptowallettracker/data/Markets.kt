@@ -45,10 +45,9 @@ data class ChartData(val points: List<Point>, val source: String, val fetchedAt:
 object Markets {
     private val json = Json { ignoreUnknownKeys = true }
 
-    private const val SNAPSHOT_TTL = 24 * 3_600_000L
-    private const val RATES_TTL = 3_600_000L
-    private const val SHORT_CHART_TTL = 3_600_000L
-    private const val LONG_CHART_TTL = 24 * 3_600_000L
+    private const val SNAPSHOT_TTL = 10 * 60_000L
+    private const val RATES_TTL = 10 * 60_000L
+    private const val CHART_TTL = 10 * 60_000L
     /** Graphiques gardés en mémoire ; au-delà, le plus ancien est évincé. */
     private const val CHART_CACHE_SIZE = 100
 
@@ -261,9 +260,8 @@ object Markets {
         withContext(Dispatchers.IO) {
             val key = "${coin.id}:${range.name}"
             val now = System.currentTimeMillis()
-            val ttl = if (range.long) LONG_CHART_TTL else SHORT_CHART_TTL
             if (!force) {
-                chartCache[key]?.let { (at, cached) -> if (now - at < ttl) return@withContext cached }
+                chartCache[key]?.let { (at, cached) -> if (now - at < CHART_TTL) return@withContext cached }
             }
 
             val fetched = fetchChart(coin, range)

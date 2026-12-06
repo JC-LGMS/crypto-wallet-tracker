@@ -156,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var quotesLoading = false
+    private var quoteFetchStartedAt = 0L
     private var activeRefreshes = 0
     private var pendingImport: String? = null
 
@@ -382,6 +383,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val coin = wallet.coin?.symbol ?: wallet.coinId
             val source = wallet.sourceOrFirst?.label ?: "source inconnue"
             failures.add("Solde $coin — $source (${e.friendly()})")
+        }
+    }
+
+    /**
+     * Rafraîchit les cours sans indicateur ni alerte. [force] sert à l'ouverture d'un graphique
+     * (au plus une fois par minute) pour que la fiche et les Marchés montrent la même valeur.
+     */
+    fun refreshQuotes(force: Boolean = false) {
+        if (quotesLoading) return
+        val now = System.currentTimeMillis()
+        if (force && now - quoteFetchStartedAt < 60_000L) return
+        if (force) quoteFetchStartedAt = now
+        viewModelScope.launch {
+            val before = _state.value.quotesUpdatedAt
+            fetchQuotes(force, Collections.synchronizedList(mutableListOf()))
+            if (_state.value.quotesUpdatedAt != before) persistSnapshot()
         }
     }
 
@@ -773,8 +790,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private companion object {
-        const val QUOTES_TTL = 24 * 3_600_000L
-        const val WALLET_TTL = 24 * 3_600_000L
+    companion object {
+        /** Cours revalidés à ce rythme tant que l'application est visible. */
+        const val QUOTES_TTL = 10 * 60_000L
+        private const val WALLET_TTL = 24 * 3_600_000L
     }
 }

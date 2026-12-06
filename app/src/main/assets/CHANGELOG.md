@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 1.17 - 2026-12-06
+
+- Cours : la valeur des Marchés et le total sont rafraîchis toutes les 10 minutes tant que
+  l'application est ouverte, à chaque retour au premier plan et à l'ouverture d'un graphique, au
+  lieu d'attendre 24 h ; la courbe suit le même rythme. La valeur affichée ne retarde plus sur le
+  graphique.
+
 ## 1.16 - 2026-12-06
 
 - Licence : passage sous GNU AGPL-3.0-only, avec licence commerciale sur demande (LICENSING.md) ;
