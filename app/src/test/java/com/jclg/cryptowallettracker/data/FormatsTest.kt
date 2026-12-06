@@ -13,6 +13,7 @@ import com.jclg.cryptowallettracker.ui.UnlockResult
 import com.jclg.cryptowallettracker.ui.addressKey
 import com.jclg.cryptowallettracker.ui.codeClashesWithBis
 import com.jclg.cryptowallettracker.ui.forceTooSoon
+import com.jclg.cryptowallettracker.ui.mergeSettings
 import com.jclg.cryptowallettracker.ui.resolveUnlock
 import com.jclg.cryptowallettracker.ui.validateImport
 import java.io.File
@@ -315,5 +316,76 @@ class FormatsTest {
         )
         store.save(BalanceSnapshot(), keepBalances = setOf("a"))
         assertEquals(setOf("a"), store.load().balances.keys)
+    }
+
+    @Test
+    fun backupRoundTripsWalletsMarketsAndSettings() {
+        val backup = BackupPayload(
+            wallets = listOf(
+                WalletPayload(c = "bitcoin", a = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
+            ),
+            markets = listOf("bitcoin", "ethereum"),
+            settings = SettingsPayload(
+                theme = ThemeMode.DARK,
+                currency = Currency.USD,
+                priceSource = PriceSource.BINANCE,
+                chartRanges = mapOf("bitcoin" to "Y1"),
+                backgroundSyncHours = 6,
+                notifyBalanceChange = true,
+                hideBalances = true,
+                etherscanKey = "ek",
+                beaconchainKey = "bk",
+            ),
+        )
+        val text = WalletCodec.encodeBackup(backup)
+        val decoded = WalletCodec.decodeBackup(text)!!
+        assertEquals(1, decoded.wallets.size)
+        assertEquals(listOf("bitcoin", "ethereum"), decoded.markets)
+        assertEquals(ThemeMode.DARK, decoded.settings!!.theme)
+        assertEquals(Currency.USD, decoded.settings!!.currency)
+        assertEquals(PriceSource.BINANCE, decoded.settings!!.priceSource)
+        assertEquals(6, decoded.settings!!.backgroundSyncHours)
+        assertEquals("ek", decoded.settings!!.etherscanKey)
+        assertFalse(text.contains("lockCodeHash"))
+        assertFalse(text.contains("bisCode"))
+    }
+
+    @Test
+    fun oldWalletOnlyFilesStillDecode() {
+        val list = WalletCodec.decodeBackup(
+            """[{"c":"bitcoin","a":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"}]""",
+        )!!
+        assertNull(list.markets)
+        assertNull(list.settings)
+        assertEquals(1, list.wallets.size)
+
+        val single = WalletCodec.decodeBackup(
+            """{"c":"bitcoin","a":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"}""",
+        )!!
+        assertEquals(1, single.wallets.size)
+    }
+
+    @Test
+    fun importedSettingsKeepTheLockAndBis() {
+        val current = Settings(
+            homeCharts = listOf("bitcoin"),
+            lockType = LockType.PIN,
+            lockSalt = "salt",
+            lockCodeHash = "hash",
+            bisCodeSalt = "bisSalt",
+            bisCodeHash = "bisHash",
+            bisHomeCharts = listOf("solana"),
+        )
+        val payload = SettingsPayload(theme = ThemeMode.DARK, currency = Currency.USD, etherscanKey = "key")
+        val merged = mergeSettings(current, payload, listOf("ethereum"))
+
+        assertEquals("hash", merged.lockCodeHash)
+        assertEquals("bisHash", merged.bisCodeHash)
+        assertEquals(listOf("solana"), merged.bisHomeCharts)
+        assertEquals(listOf("ethereum"), merged.homeCharts)
+        assertEquals(ThemeMode.DARK, merged.theme)
+        assertEquals(Currency.USD, merged.currency)
+        assertEquals("key", merged.etherscanKey)
+        assertTrue(mergeSettings(current, null, emptyList()).homeCharts.isEmpty())
     }
 }

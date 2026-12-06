@@ -90,10 +90,4 @@ class WalletStore(private val file: File, private val crypto: FileCrypto) {
         file.writeText(tmp.readText())
         tmp.delete()
     }
-
-    fun exportJson(wallets: List<Wallet>): String =
-        json.encodeToString(wallets.map { WalletPayload.from(it) })
-
-    /** Accepte un export fichier (liste) ou un QR code (objet unique) ; rend les entrées brutes. */
-    fun parseImport(text: String): List<WalletPayload> = WalletCodec.decodeAll(text)
 }

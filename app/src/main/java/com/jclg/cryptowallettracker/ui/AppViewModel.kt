@@ -10,6 +10,7 @@ import com.jclg.cryptowallettracker.data.Balance
 import com.jclg.cryptowallettracker.data.BalanceEntry
 import com.jclg.cryptowallettracker.data.BalanceSnapshot
 import com.jclg.cryptowallettracker.data.Balances
+import com.jclg.cryptowallettracker.data.BackupPayload
 import com.jclg.cryptowallettracker.data.ChartRange
 import com.jclg.cryptowallettracker.data.Coin
 import com.jclg.cryptowallettracker.data.Coins
@@ -25,11 +26,13 @@ import com.jclg.cryptowallettracker.data.Markets
 import com.jclg.cryptowallettracker.data.PriceSource
 import com.jclg.cryptowallettracker.data.Rates
 import com.jclg.cryptowallettracker.data.Settings
+import com.jclg.cryptowallettracker.data.SettingsPayload
 import com.jclg.cryptowallettracker.data.SettingsStore
 import com.jclg.cryptowallettracker.data.SnapshotStore
 import com.jclg.cryptowallettracker.data.SourceId
 import com.jclg.cryptowallettracker.data.ThemeMode
 import com.jclg.cryptowallettracker.data.Wallet
+import com.jclg.cryptowallettracker.data.WalletCodec
 import com.jclg.cryptowallettracker.data.WalletPayload
 import com.jclg.cryptowallettracker.data.WalletStore
 import com.jclg.cryptowallettracker.sync.SyncScheduler
@@ -102,8 +105,8 @@ data class UiState(
 
 data class TotalSummary(val value: Double, val incomplete: Boolean)
 
-/** Portefeuilles importés, et détail de ceux qui ont été écartés (avec la raison). */
-data class ImportReport(val added: Int, val rejected: List<String>)
+/** Portefeuilles importés, détail des refus et sort des réglages/marchés. */
+data class ImportReport(val added: Int, val rejected: List<String>, val note: String? = null)
 
 /** Clé de déduplication : la casse ne compte que pour les adresses hexadécimales. */
 internal fun addressKey(wallet: Wallet): String {
@@ -144,6 +147,26 @@ internal fun validateImport(
 /** Vrai si un rafraîchissement forcé est inutile : les cours ont moins d'une minute. */
 internal fun forceTooSoon(now: Long, lastFetchedAt: Long?): Boolean =
     lastFetchedAt != null && now - lastFetchedAt < 60_000L
+
+/** Applique les réglages et marchés importés sans toucher au verrou ni au jeu bis. */
+internal fun mergeSettings(
+    current: Settings,
+    payload: SettingsPayload?,
+    markets: List<String>?,
+): Settings {
+    val withMarkets = if (markets != null) current.copy(homeCharts = markets) else current
+    return if (payload == null) withMarkets else withMarkets.copy(
+        theme = payload.theme,
+        currency = payload.currency,
+        priceSource = payload.priceSource,
+        chartRanges = payload.chartRanges,
+        backgroundSyncHours = payload.backgroundSyncHours,
+        notifyBalanceChange = payload.notifyBalanceChange,
+        hideBalances = payload.hideBalances,
+        etherscanKey = payload.etherscanKey,
+        beaconchainKey = payload.beaconchainKey,
+    )
+}
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = WalletStore(app)
@@ -651,17 +674,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importText(text: String) {
-        runCatching { activeStore.parseImport(text) }
-            .onSuccess { payloads ->
-                val existing = _state.value.wallets
-                val (added, rejected) = validateImport(payloads, existing)
-                if (added.isNotEmpty()) {
-                    persist(existing + added)
-                    sync()
-                }
-                _state.update { it.copy(importReport = ImportReport(added.size, rejected)) }
-            }
-            .onFailure { e -> showMessage("Import impossible : ${e.friendly()}") }
+        val backup = runCatching { WalletCodec.decodeBackup(text) }.getOrNull()
+        if (backup == null) {
+            showMessage("Import impossible : fichier non reconnu")
+            return
+        }
+        val existing = _state.value.wallets
+        val (added, rejected) = validateImport(backup.wallets, existing)
+        if (added.isNotEmpty()) persist(existing + added)
+        var note: String? = null
+        var settingsApplied = false
+        if (backup.settings != null || backup.markets != null) {
+            var merged = mergeSettings(_state.value.settings, backup.settings, backup.markets)
+            // En mode bis, les marchés importés deviennent ceux de ce jeu, sans toucher aux vrais.
+            if (bisMode && backup.markets != null) merged = merged.copy(bisHomeCharts = backup.markets)
+            updateSettings { merged }
+            SyncScheduler.apply(getApplication(), merged.backgroundSyncHours)
+            if (!bisMode) note = "Réglages et marchés importés."
+            settingsApplied = true
+        }
+        if (added.isNotEmpty() || settingsApplied) sync(force = settingsApplied)
+        _state.update { it.copy(importReport = ImportReport(added.size, rejected, note)) }
     }
 
     fun clearImportReport() {
@@ -680,7 +713,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun exportTo(uri: Uri, code: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val plain = activeStore.exportJson(_state.value.wallets)
+                val s = _state.value
+                val backup = BackupPayload(
+                    wallets = s.wallets.map { WalletPayload.from(it) },
+                    markets = s.settings.homeCharts,
+                    settings = SettingsPayload.from(s.settings),
+                )
+                val plain = WalletCodec.encodeBackup(backup)
                 val text = if (code.isBlank()) plain else ExportCodec.encrypt(plain, code)
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(text.toByteArray())

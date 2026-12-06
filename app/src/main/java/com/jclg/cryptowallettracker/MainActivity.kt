@@ -498,6 +498,9 @@ private fun App(vm: AppViewModel, state: UiState) {
                         "${report.added} portefeuille(s) importé(s).",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    report.note?.let { note ->
+                        Text(note, style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (report.rejected.isNotEmpty()) {
                         Text(
                             "${report.rejected.size} écarté(s) :",

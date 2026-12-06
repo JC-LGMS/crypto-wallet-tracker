@@ -61,6 +61,45 @@ data class WalletPayload(
     }
 }
 
+/** Réglages exportés : tout sauf le verrou et le jeu ouvert par le second code. */
+@Serializable
+data class SettingsPayload(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val currency: Currency = Currency.EUR,
+    val priceSource: PriceSource = PriceSource.COINGECKO,
+    val chartRanges: Map<String, String> = emptyMap(),
+    val backgroundSyncHours: Int = 0,
+    val notifyBalanceChange: Boolean = false,
+    val hideBalances: Boolean = false,
+    val etherscanKey: String = "",
+    val beaconchainKey: String = "",
+) {
+    companion object {
+        fun from(settings: Settings) = SettingsPayload(
+            theme = settings.theme,
+            currency = settings.currency,
+            priceSource = settings.priceSource,
+            chartRanges = settings.chartRanges,
+            backgroundSyncHours = settings.backgroundSyncHours,
+            notifyBalanceChange = settings.notifyBalanceChange,
+            hideBalances = settings.hideBalances,
+            etherscanKey = settings.etherscanKey,
+            beaconchainKey = settings.beaconchainKey,
+        )
+    }
+}
+
+/**
+ * Fichier d'export : portefeuilles, marchés de l'accueil et réglages.
+ * `markets`/`settings` valent null dans un ancien fichier ou pour un export en mode leurre.
+ */
+@Serializable
+data class BackupPayload(
+    val wallets: List<WalletPayload> = emptyList(),
+    val markets: List<String>? = null,
+    val settings: SettingsPayload? = null,
+)
+
 data class Balance(
     val amount: Double? = null,
     val loading: Boolean = false,

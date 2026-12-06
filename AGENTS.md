@@ -20,8 +20,9 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 `app/proguard-rules.pro` : sans elles l'app plante au démarrage
 (`Failed to create an instance of class androidx.work.impl.WorkDatabase`).
 
-JDK 17+ suffit. `.\gradlew.bat test` lance les 26 tests unitaires (export chiffré,
-verrou, import, adresses, chiffrement, stockage, taux, fusion du snapshot, liste du leurre). Pas de lint.
+JDK 17+ suffit. `.\gradlew.bat test` lance les 29 tests unitaires (export chiffré
+(portefeuilles, marchés, réglages), verrou, import, adresses, chiffrement, stockage, taux, fusion du
+snapshot, liste du leurre). Pas de lint.
 Vérification = build + installation sur l'émulateur
 (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), puis
 `adb install -r ...`, `adb shell am force-stop com.jclg.cryptowallettracker`.
@@ -161,11 +162,15 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   (`RC_EXPORT=1001`, `RC_IMPORT=1002`, `RC_NOTIFICATIONS=1003`).
 
 
-- Format d'échange export/import = `WalletPayload` (`c`, `a`, `v`, `n`, `m`, `s`) dans `data/Models.kt`.
-  Le QR encode un seul payload. `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`.
-  Un export fichier avec code est chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import
-  détecte le préfixe et demande le code. Le QR n'est jamais chiffré.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.18`, centrée sur l'accueil)
+- Format d'échange export/import = `BackupPayload` (`wallets`, `markets`, `settings`) dans
+  `data/Models.kt` ; `settings` = `SettingsPayload` (tout sauf verrou et jeu bis). Un ancien fichier
+  (liste de `WalletPayload` ou objet unique) reste lu. Le QR encode un seul `WalletPayload`.
+  `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`. Un export fichier avec code est
+  chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import détecte le préfixe et demande le
+  code. Le QR n'est jamais chiffré. En mode bis, l'export porte les marchés du jeu bis et les
+  réglages partagés ; l'import les applique (marchés dans `bisHomeCharts`), sans message spécifique.
+  Le verrou et le code bis restent exclus dans les deux cas.
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.19`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.

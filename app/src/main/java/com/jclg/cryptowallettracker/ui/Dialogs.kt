@@ -238,9 +238,10 @@ fun ExportCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             Column {
                 Text(
-                    "Laissez vide pour un fichier lisible. Avec un code, le fichier est chiffré " +
-                        "et le même code sera demandé à l'import. Un fichier lisible contient " +
-                        "une éventuelle clé d'affichage Monero.",
+                    "Le fichier contient les portefeuilles, les marchés de l'accueil et les réglages " +
+                        "(hors verrou et jeu bis ; les clés API sont incluses). Laissez vide pour un " +
+                        "fichier lisible ; avec un code, il est chiffré et le même code sera demandé " +
+                        "à l'import. Un fichier lisible contient aussi une éventuelle clé d'affichage Monero.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(

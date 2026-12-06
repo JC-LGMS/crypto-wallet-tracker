@@ -6,6 +6,9 @@ import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 
 @Serializable
@@ -86,6 +89,26 @@ class SnapshotStore(private val file: File, private val crypto: FileCrypto) {
 /** Décodage d'un QR code ou d'un fichier d'import. */
 object WalletCodec {
     private val json = Json { ignoreUnknownKeys = true }
+
+    fun encodeBackup(payload: BackupPayload): String = json.encodeToString(payload)
+
+    /** Accepte le bundle, un ancien export (liste) ou un QR (objet unique). */
+    fun decodeBackup(text: String): BackupPayload? {
+        val element = runCatching { json.parseToJsonElement(text.trim()) }.getOrNull() ?: return null
+        return when (element) {
+            is JsonArray -> runCatching { json.decodeFromJsonElement<List<WalletPayload>>(element) }
+                .getOrNull()?.let { BackupPayload(wallets = it) }
+
+            is JsonObject -> if (element.containsKey("wallets")) {
+                runCatching { json.decodeFromJsonElement<BackupPayload>(element) }.getOrNull()
+            } else {
+                runCatching { json.decodeFromJsonElement<WalletPayload>(element) }
+                    .getOrNull()?.let { BackupPayload(wallets = listOf(it)) }
+            }
+
+            else -> null
+        }
+    }
 
     /** Accepte un export fichier (liste) ou un QR code (objet unique). */
     fun decodeAll(text: String): List<WalletPayload> {

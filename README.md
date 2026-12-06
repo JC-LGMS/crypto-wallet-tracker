@@ -41,8 +41,9 @@ une clé d'affichage (lecture seule) est aussi stockée.
   crypto. L'accueil n'affiche que les cryptos ajoutées avec le + de la section Marchés.
 - Historique des transactions pour Ethereum (source Blockscout), Bitcoin et Decred, avec lien vers
   l'explorateur et message quand seules les transactions les plus récentes sont affichées.
-- Export / import des portefeuilles par fichier JSON ; le QR affiché sur une fiche sert à partager un
-  portefeuille. Un **code optionnel** chiffre l'export (AES-GCM) et est demandé à l'import.
+- Export / import des portefeuilles, des marchés de l'accueil et des réglages (hors verrou et code
+  bis) par fichier JSON ; le QR d'une fiche reste un portefeuille unique. Un **code optionnel**
+  chiffre l'export (AES-GCM) et est demandé à l'import.
 - **Fichiers de stockage chiffrés** : portefeuilles, soldes, jeu ouvert par le second code et
   réglages (clés API, verrou) sont chiffrés en AES-GCM avec une clé non exportable du Keystore
   Android. Une copie brute des fichiers ne s'ouvre pas sur un autre appareil ; pour changer de
@@ -53,20 +54,20 @@ une clé d'affichage (lecture seule) est aussi stockée.
   un graphique : même choix ; le bouton + à côté de « Marchés » en ajoute un. L'ordre des deux listes
   est mémorisé.
 - Un second code au verrouillage peut ouvrir des portefeuilles pas à nous.
-- Page À propos (en haut des réglages), changelog, version affichée `v1.18`.
+- Page À propos (en haut des réglages), changelog, version affichée `v1.19`.
 
 ## Installation
 
 APK de release signé :
 
 ```
-app/build/outputs/apk/release/CryptoWalletTracker-v1.18-release.apk
+app/build/outputs/apk/release/CryptoWalletTracker-v1.19-release.apk
 ```
 
 Transférer sur le téléphone et autoriser l'installation de sources inconnues. Ou :
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.18-release.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.19-release.apk
 ```
 
 Une version de debug (`app/build/outputs/apk/debug/app-debug.apk`) est aussi produite pour les tests.
@@ -101,13 +102,13 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat assembleRelease
 ```
 
-L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.18-release.apk` (signé,
+L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.19-release.apk` (signé,
 optimisé par R8). `assembleDebug` produit `app/build/outputs/apk/debug/app-debug.apk`.
 Les SDK 34 et build-tools 34.0.0 restent installés pour les autres projets.
 
 ## Version
 
-`1.18` — voir `app/src/main/assets/CHANGELOG.md`.
+`1.19` — voir `app/src/main/assets/CHANGELOG.md`.
 
 ## Licence
 
