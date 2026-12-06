@@ -20,8 +20,8 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 `app/proguard-rules.pro` : sans elles l'app plante au démarrage
 (`Failed to create an instance of class androidx.work.impl.WorkDatabase`).
 
-JDK 17+ suffit. `.\gradlew.bat test` lance les 19 tests unitaires (export chiffré,
-verrou, import, adresses, taux, fusion du snapshot, liste du leurre). Pas de lint.
+JDK 17+ suffit. `.\gradlew.bat test` lance les 26 tests unitaires (export chiffré,
+verrou, import, adresses, chiffrement, stockage, taux, fusion du snapshot, liste du leurre). Pas de lint.
 Vérification = build + installation sur l'émulateur
 (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), puis
 `adb install -r ...`, `adb shell am force-stop com.jclg.cryptowallettracker`.
@@ -58,6 +58,8 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
 - `ui/` : `Home.kt`, `Detail.kt`, `Edit.kt`, `Price.kt` (graphique), `Settings.kt`, `About.kt`,
   `Dialogs.kt`, `Theme.kt`, `Components.kt`, `Scrollbars.kt`.
 - `data/Settings.kt` (`SharedPreferences` JSON) et `data/WalletStore.kt` (`filesDir/wallets.json`).
+- `data/StoreCrypto.kt` : chiffrement AES-GCM des fichiers de stockage, clé non exportable du
+  Keystore Android (`cwt-store`) ; les tests JVM injectent `PlainFileCrypto`.
 - `Wallet` stocke `coinId` + `source` ; les anciens fichiers 1.0 (`chain: ETHEREUM`) sont migrés au
   chargement via `Coins.fromLegacy`.
 
@@ -85,8 +87,13 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   plus utilisés), `Settings.backgroundSyncHours` +
   `Settings.notifyBalanceChange` (WorkManager), lien explorateur via `Coin.explorerUrl(adresse)`.
 - Mode leurre : `Bis` (4 adresses réelles) et fichiers séparés `bis-wallets.json` /
-  `bis-snapshot.json` ; `setBisMode` pose `bis.session` (remis à zéro au démarrage) et
-  `BalanceSyncWorker` ne notifie jamais pendant une session leurre.
+  `bis-snapshot.json` (chiffrés par les mêmes magasins) ; `setBisMode` pose `bis.session` (remis à
+  zéro au démarrage) et `BalanceSyncWorker` ne notifie jamais pendant une session leurre.
+- Chiffrement : tous les fichiers `wallets.json`, `snapshot.json`, `bis-*` et le JSON des réglages
+  (`SharedPreferences`) passent par `StoreCipher` (préfixe `CWTK1:`) ; les fichiers en clair ≤ 1.17
+  sont réécrits chiffrés au chargement ; `.bad` et `.tmp` sont chiffrés aussi. `dataExtractionRules`
+  exclut le cloud et le transfert d'appareil à appareil. Une copie brute n'est pas portable :
+  l'export est la migration.
 - L'historique est plafonné (20 tx Blockscout/Bitcoin, 5 Decred) ; `HistoryState.hasMore` affiche
   « Seules les N transactions les plus récentes sont affichées » quand la source en contient plus.
 - L'ajout d'un portefeuille se fait par saisie de l'adresse ou scan d'un QR (`ui/QrScanner.kt`) ; la
@@ -158,7 +165,7 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   Le QR encode un seul payload. `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`.
   Un export fichier avec code est chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import
   détecte le préfixe et demande le code. Le QR n'est jamais chiffré.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.17`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.18`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.

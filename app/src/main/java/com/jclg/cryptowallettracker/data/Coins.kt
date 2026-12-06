@@ -316,7 +316,12 @@ object Coins {
 
     private val byId = all.associateBy { it.id }
 
+    private val viewKeyPattern = Regex("[0-9a-fA-F]{64}")
+
     fun byId(id: String): Coin? = byId[id]
+
+    /** Clé d'affichage Monero : 64 caractères hexadécimaux. */
+    fun validViewKey(key: String): Boolean = viewKeyPattern.matches(key.trim())
 
     /** Anciens noms d'enum stockés dans les sauvegardes 1.0. */
     fun fromLegacy(chain: String): Coin? = when (chain) {

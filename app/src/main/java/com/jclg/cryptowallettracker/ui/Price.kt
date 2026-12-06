@@ -155,8 +155,10 @@ fun PriceScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // Le grand prix suit la courbe affichée (le spot peut être plus récent qu'elle).
+                val headline = display.lastOrNull()?.value ?: state.price(coin.id)
                 Text(
-                    state.price(coin.id)?.money(currency) ?: "…",
+                    headline?.money(currency) ?: "…",
                     style = MaterialTheme.typography.headlineMedium,
                 )
 

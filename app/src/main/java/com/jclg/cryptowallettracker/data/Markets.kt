@@ -84,7 +84,7 @@ object Markets {
                     runCatching { fetchMissing(missing.map { it.id }, markets) }
                 }
 
-                val snapshot = MarketSnapshot(markets, rates(markets), now, buildCatalog(ranked))
+                val snapshot = MarketSnapshot(markets, rates(markets, force), now, buildCatalog(ranked))
                 snapshotCache = now to snapshot
                 snapshotSource = source
                 snapshot
@@ -175,9 +175,9 @@ object Markets {
      * des cours suivis, sinon de la même cotation (ainsi la synchro de fond n'a pas besoin de
      * suivre BTC et ETH pour calculer leurs taux).
      */
-    private suspend fun rates(markets: Map<String, Market>): Rates {
+    private suspend fun rates(markets: Map<String, Market>, force: Boolean = false): Rates {
         val now = System.currentTimeMillis()
-        ratesCache?.let { (at, cached) -> if (now - at < RATES_TTL) return cached }
+        if (!force) ratesCache?.let { (at, cached) -> if (now - at < RATES_TTL) return cached }
 
         return runCatching {
             // Cotation facultative : si BTC/ETH sont déjà dans les cours, la BCE suffit.

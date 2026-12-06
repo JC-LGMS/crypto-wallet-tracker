@@ -247,6 +247,7 @@ fun ExportCodeDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
                     value = code,
                     onValueChange = {
                         code = it
+                        if (it.isEmpty()) confirmation = ""
                         mismatch = false
                     },
                     label = { Text("Code (optionnel)") },

@@ -70,6 +70,8 @@ data class UiState(
     val importReport: ImportReport? = null,
     /** Fichier de portefeuilles illisible : copie `.bad` conservée, rien n'est affiché. */
     val storageError: String? = null,
+    /** Réglages illisibles : le verrou ne peut pas être vérifié, rien n'est affiché. */
+    val settingsUnreadable: Boolean = false,
 ) {
     fun price(coinId: String): Double? {
         val usd = markets[coinId]?.priceUsd ?: return null
@@ -125,6 +127,8 @@ internal fun validateImport(
             wallet.address.isBlank() -> "adresse vide"
             coin.sources.isEmpty() -> "crypto sans source de solde"
             !coin.matchesAddress(wallet.address) -> "adresse ${coin.symbol} invalide"
+            coin.symbol == "XMR" && !Coins.validViewKey(wallet.viewKey) ->
+                "clé d'affichage invalide (64 caractères hexadécimaux)"
             !seen.add(addressKey(wallet)) -> "déjà présent"
             else -> null
         }
@@ -136,6 +140,10 @@ internal fun validateImport(
     }
     return added to rejected
 }
+
+/** Vrai si un rafraîchissement forcé est inutile : les cours ont moins d'une minute. */
+internal fun forceTooSoon(now: Long, lastFetchedAt: Long?): Boolean =
+    lastFetchedAt != null && now - lastFetchedAt < 60_000L
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = WalletStore(app)
@@ -156,13 +164,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var quotesLoading = false
-    private var quoteFetchStartedAt = 0L
     private var activeRefreshes = 0
     private var pendingImport: String? = null
 
     init {
         // Le marqueur de session leurre ne survit pas à la mort du processus.
         settingsStore.setBisSession(false)
+        _state.update { it.copy(settingsUnreadable = settingsStore.loadError) }
         val saved = snapshotStore.load()
         if (saved.balances.isNotEmpty() || saved.markets.isNotEmpty()) {
             _state.update { s ->
@@ -207,6 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     settings = settings.copy(
                         homeCharts = settings.bisHomeCharts ?: Bis.wallets.map { it.coinId },
                     ),
+                    settingsUnreadable = settingsStore.loadError,
                     // Soldes relus si les portefeuilles ont changé : ceux de l'ancienne liste
                     // ne correspondent plus aux adresses.
                     balances = s.balances + (if (changed) emptyMap() else saved.balances.mapValues { (_, entry) ->
@@ -228,6 +237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 s.copy(
                     wallets = store.load(),
                     settings = settingsStore.load(),
+                    settingsUnreadable = settingsStore.loadError,
                     refreshing = false,
                     message = null,
                     syncErrors = emptyList(),
@@ -346,13 +356,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyQuotes(snapshot: MarketSnapshot) {
-        _state.update {
-            it.copy(
+        _state.update { current ->
+            current.copy(
                 markets = snapshot.markets,
                 rates = snapshot.rates,
                 quotesUpdatedAt = snapshot.fetchedAt,
                 catalog = snapshot.catalog,
-                quotesFromCache = false,
+                // Une réapplication du cache ne prouve pas qu'une synchro a réussi.
+                quotesFromCache = if (snapshot.fetchedAt == current.quotesUpdatedAt) {
+                    current.quotesFromCache
+                } else {
+                    false
+                },
             )
         }
     }
@@ -389,16 +404,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Rafraîchit les cours sans indicateur ni alerte. [force] sert à l'ouverture d'un graphique
      * (au plus une fois par minute) pour que la fiche et les Marchés montrent la même valeur.
+     * L'écriture du snapshot est laissée à la synchro suivante.
      */
     fun refreshQuotes(force: Boolean = false) {
         if (quotesLoading) return
-        val now = System.currentTimeMillis()
-        if (force && now - quoteFetchStartedAt < 60_000L) return
-        if (force) quoteFetchStartedAt = now
+        if (force && forceTooSoon(System.currentTimeMillis(), _state.value.quotesUpdatedAt)) return
         viewModelScope.launch {
-            val before = _state.value.quotesUpdatedAt
             fetchQuotes(force, Collections.synchronizedList(mutableListOf()))
-            if (_state.value.quotesUpdatedAt != before) persistSnapshot()
         }
     }
 
@@ -543,9 +555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // PBKDF2 : hors du fil principal, sinon l'interface se fige.
             val (salt, hash) = withContext(Dispatchers.Default) { LockCode.hash(code) }
             val settings = _state.value.settings
-            val clashes = settings.bisEnabled && withContext(Dispatchers.Default) {
-                LockCode.verify(code, settings.bisCodeSalt, settings.bisCodeHash)
-            }
+            val clashes = withContext(Dispatchers.Default) { codeClashesWithBis(code, settings) }
             if (clashes) {
                 showMessage("Choisissez un autre code.")
                 return@launch
@@ -786,6 +796,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     rates = s.rates,
                     quotesUpdatedAt = s.quotesUpdatedAt,
                 ),
+                keepBalances = ids,
             )
         }
     }

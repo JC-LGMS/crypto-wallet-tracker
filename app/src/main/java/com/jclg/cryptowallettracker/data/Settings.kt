@@ -43,19 +43,24 @@ data class Settings(
     val bisEnabled: Boolean get() = bisCodeHash.isNotBlank()
 }
 
-class SettingsStore(context: Context) {
+class SettingsStore(context: Context, private val crypto: FileCrypto = KeystoreFileCrypto) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /**
-     * La sauvegarde précédente sert de secours : sans elle, un JSON abîmé rendrait
-     * les réglages par défaut et le verrou disparaîtrait sans prévenir.
-     */
-    fun load(): Settings = runCatching {
-        decode(prefs.getString(KEY, "").orEmpty())
-    }.recoverCatching {
-        decode(prefs.getString(KEY_BACKUP, "").orEmpty())
-    }.getOrDefault(Settings())
+    /** Vrai si un fichier de réglages existait mais qu'aucune copie n'était lisible. */
+    var loadError: Boolean = false
+        private set
+
+    fun load(): Settings {
+        val current = prefs.getString(KEY, null)
+        val backup = prefs.getString(KEY_BACKUP, null)
+        val decoded = decodeStored(current) ?: decodeStored(backup)
+        // Un fichier existait mais aucune copie n'est lisible : ne pas faire comme s'il
+        // n'y avait jamais eu de verrou.
+        loadError = decoded == null && (current != null || backup != null)
+        if (decoded != null) runCatching { migratePlaintext(current, backup) }
+        return decoded ?: Settings()
+    }
 
     /** Vrai pendant une session « leurre » : le worker de fond ne doit rien notifier de visible. */
     fun bisSession(): Boolean = prefs.getBoolean(KEY_BIS_SESSION, false)
@@ -67,11 +72,31 @@ class SettingsStore(context: Context) {
     fun save(settings: Settings) {
         val previous = prefs.getString(KEY, null)
         val editor = prefs.edit()
-        if (previous != null) editor.putString(KEY_BACKUP, previous)
-        editor.putString(KEY, json.encodeToString(settings)).apply()
+        if (previous != null) editor.putString(KEY_BACKUP, encryptStored(previous))
+        editor.putString(KEY, encryptStored(json.encodeToString(settings))).apply()
     }
 
-    private fun decode(text: String): Settings = json.decodeFromString(text)
+    private fun decodeStored(stored: String?): Settings? = stored?.let {
+        runCatching {
+            val plain = if (crypto.isEncrypted(it)) crypto.decrypt(it) else it
+            json.decodeFromString<Settings>(plain)
+        }.getOrNull()
+    }
+
+    private fun encryptStored(stored: String): String =
+        if (crypto.isEncrypted(stored)) stored else crypto.encrypt(stored)
+
+    /** Migration d'un fichier de réglages en clair (≤ 1.17). */
+    private fun migratePlaintext(current: String?, backup: String?) {
+        if ((current != null && !crypto.isEncrypted(current)) ||
+            (backup != null && !crypto.isEncrypted(backup))
+        ) {
+            prefs.edit().apply {
+                if (current != null) putString(KEY, encryptStored(current))
+                if (backup != null) putString(KEY_BACKUP, encryptStored(backup))
+            }.apply()
+        }
+    }
 
     private companion object {
         const val KEY = "settings"

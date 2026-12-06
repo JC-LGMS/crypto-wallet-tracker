@@ -19,10 +19,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jclg.cryptowallettracker.BuildConfig
@@ -30,6 +32,7 @@ import com.jclg.cryptowallettracker.BuildConfig
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -65,6 +68,14 @@ fun AboutScreen(onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
+            TextButton(
+                onClick = { uriHandler.openUri("https://github.com/JC-LGMS/crypto-wallet-tracker") },
+            ) {
+                Text(
+                    "Code source et licence (AGPL-3.0-only)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
 

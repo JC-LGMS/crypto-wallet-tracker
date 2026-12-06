@@ -21,23 +21,46 @@ data class BalanceSnapshot(
     val quotesUpdatedAt: Long? = null,
 )
 
-class SnapshotStore(private val file: File) {
-    constructor(context: Context, fileName: String = "snapshot.json") : this(File(context.filesDir, fileName))
+class SnapshotStore(private val file: File, private val crypto: FileCrypto) {
+    constructor(context: Context, fileName: String = "snapshot.json") :
+        this(File(context.filesDir, fileName), KeystoreFileCrypto)
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun load(): BalanceSnapshot = synchronized(LOCK) { read() }
+    fun load(): BalanceSnapshot = synchronized(LOCK) {
+        val raw = readRaw()
+        val snapshot = parse(raw)
+        // Migration d'un fichier des versions ≤ 1.17 (clair sur le disque).
+        if (raw != null && !crypto.isEncrypted(raw)) {
+            runCatching { write(crypto.encrypt(json.encodeToString(snapshot))) }
+        }
+        snapshot
+    }
 
     /** Fusionne avec l'état du disque : l'interface et le worker écrivent tous les deux. */
-    fun save(snapshot: BalanceSnapshot) {
+    fun save(snapshot: BalanceSnapshot, keepBalances: Set<String>? = null) {
         synchronized(LOCK) {
-            runCatching { file.writeText(json.encodeToString(merge(read(), snapshot))) }
+            runCatching {
+                val merged = merge(parse(readRaw()), snapshot)
+                val pruned = if (keepBalances == null) merged
+                else merged.copy(balances = merged.balances.filterKeys { it in keepBalances })
+                write(crypto.encrypt(json.encodeToString(pruned)))
+            }
         }
     }
 
-    private fun read(): BalanceSnapshot = runCatching {
-        json.decodeFromString<BalanceSnapshot>(file.readText())
-    }.getOrDefault(BalanceSnapshot())
+    private fun readRaw(): String? = runCatching { file.readText() }.getOrNull()
+
+    private fun parse(raw: String?): BalanceSnapshot = raw?.let {
+        runCatching {
+            val text = if (crypto.isEncrypted(it)) crypto.decrypt(it) else it
+            json.decodeFromString<BalanceSnapshot>(text)
+        }.getOrDefault(BalanceSnapshot())
+    } ?: BalanceSnapshot()
+
+    private fun write(text: String) {
+        file.writeText(text)
+    }
 
     private fun merge(old: BalanceSnapshot, new: BalanceSnapshot): BalanceSnapshot {
         val balances = HashMap(old.balances)

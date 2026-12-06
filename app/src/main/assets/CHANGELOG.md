@@ -1,5 +1,24 @@
 # Journal des modifications
 
+## 1.18 - 2026-12-06
+
+- Sécurité : les fichiers de portefeuilles, le snapshot, le jeu bis et les réglages (clés API, verrou)
+  sont chiffrés en AES-GCM avec une clé non exportable du Keystore Android. Les fichiers en clair des
+  versions précédentes sont migrés au premier lancement. Une copie brute des fichiers ne s'ouvre plus
+  sur un autre appareil : utilisez l'export (avec un code) pour changer de téléphone.
+- Sauvegarde : le nuage et la migration d'appareil à appareil sont explicitement exclus.
+- Fiche graphique : le grand prix affiché est celui du dernier point de la courbe, plus deux prix
+  différents sur le même écran.
+- Export : effacer le code ne bloque plus le bouton (le champ de confirmation est vidé).
+- Stockage : un fichier illisible en lecture, ou une crypto inconnue, est mis de côté et signalé au
+  lieu de laisser une liste vide qui serait écrasée.
+- Réglages illisibles : l'application reste masquée au lieu de s'ouvrir sans code.
+- Import : un portefeuille Monero sans clé d'affichage valide est refusé.
+- Cours : un rafraîchissement forcé n'est plus relancé juste après une synchro réussie, le taux de
+  change est recalculé, et le bandeau « cours en cache » ne disparaît plus sans nouvelle synchro.
+- Divers : libellé « 24 h » sur la variation de l'accueil, snapshot purgé des portefeuilles
+  supprimés, lien licence/code source dans À propos, tests et workflow CI.
+
 ## 1.17 - 2026-12-06
 
 - Cours : la valeur des Marchés et le total sont rafraîchis toutes les 10 minutes tant que

@@ -131,6 +131,10 @@ fun resolveUnlock(code: String, settings: Settings): UnlockResult = when {
     else -> UnlockResult.WRONG
 }
 
+/** Vrai si [code] est le code bis enregistré : le vrai code ne doit pas le réutiliser. */
+internal fun codeClashesWithBis(code: String, settings: Settings): Boolean =
+    settings.bisEnabled && LockCode.verify(code, settings.bisCodeSalt, settings.bisCodeHash)
+
 @Composable
 fun LockScreen(
     type: LockType,

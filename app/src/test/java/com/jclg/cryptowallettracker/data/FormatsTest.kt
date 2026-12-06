@@ -11,11 +11,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.jclg.cryptowallettracker.ui.UnlockResult
 import com.jclg.cryptowallettracker.ui.addressKey
+import com.jclg.cryptowallettracker.ui.codeClashesWithBis
+import com.jclg.cryptowallettracker.ui.forceTooSoon
 import com.jclg.cryptowallettracker.ui.resolveUnlock
 import com.jclg.cryptowallettracker.ui.validateImport
 import java.io.File
 import java.math.BigInteger
 import java.nio.file.Files
+import javax.crypto.spec.SecretKeySpec
 
 /** Formats critiques : export chiffré, verrou, import des anciennes sauvegardes, adresses. */
 class FormatsTest {
@@ -80,7 +83,7 @@ class FormatsTest {
     @Test
     fun unreadableWalletFileIsSetAsideAndReported() {
         val dir = Files.createTempDirectory("cwt-bad").toFile()
-        val store = WalletStore(File(dir, "wallets.json"))
+        val store = WalletStore(File(dir, "wallets.json"), PlainFileCrypto)
         File(dir, "wallets.json").writeText("{ pas du json")
 
         assertTrue(store.load().isEmpty())
@@ -96,15 +99,15 @@ class FormatsTest {
     fun bisFilesNeverTouchTheRealOnes() {
         val dir = Files.createTempDirectory("cwt").toFile()
 
-        val realWallets = WalletStore(File(dir, "wallets.json"))
-        val bisWallets = WalletStore(File(dir, "bis-wallets.json"))
+        val realWallets = WalletStore(File(dir, "wallets.json"), PlainFileCrypto)
+        val bisWallets = WalletStore(File(dir, "bis-wallets.json"), PlainFileCrypto)
         realWallets.save(listOf(Wallet(coinId = "bitcoin", address = "bc1qvrai")))
         bisWallets.save(Bis.wallets)
         bisWallets.save(emptyList())
         assertEquals(1, realWallets.load().size)
 
-        val realSnapshot = SnapshotStore(File(dir, "snapshot.json"))
-        val bisSnapshot = SnapshotStore(File(dir, "bis-snapshot.json"))
+        val realSnapshot = SnapshotStore(File(dir, "snapshot.json"), PlainFileCrypto)
+        val bisSnapshot = SnapshotStore(File(dir, "bis-snapshot.json"), PlainFileCrypto)
         realSnapshot.save(BalanceSnapshot(balances = mapOf("w" to BalanceEntry(1.0, 1))))
         bisSnapshot.save(BalanceSnapshot())
         assertEquals(1, realSnapshot.load().balances.size)
@@ -126,7 +129,7 @@ class FormatsTest {
     @Test
     fun snapshotMergeKeepsTheNewestBalanceAndQuotes() {
         val dir = Files.createTempDirectory("cwt-merge").toFile()
-        val store = SnapshotStore(File(dir, "snapshot.json"))
+        val store = SnapshotStore(File(dir, "snapshot.json"), PlainFileCrypto)
         store.save(
             BalanceSnapshot(
                 balances = mapOf("w" to BalanceEntry(2.0, 2_000)),
@@ -196,7 +199,7 @@ class FormatsTest {
     @Test
     fun oneBadWalletEntryIsSetAsideAndReported() {
         val dir = Files.createTempDirectory("cwt-partial").toFile()
-        val store = WalletStore(File(dir, "wallets.json"))
+        val store = WalletStore(File(dir, "wallets.json"), PlainFileCrypto)
         File(dir, "wallets.json").writeText(
             """[{"coinId":"bitcoin","address":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"},""" +
                 """{"coinId":42}]""",
@@ -232,5 +235,85 @@ class FormatsTest {
         assertEquals("0", 0.0.coinAmount())
         assertEquals("0,00000001", 0.00000001.coinAmount())
         assertTrue(1e-9.coinAmount().contains("E"))
+    }
+
+    @Test
+    fun storeCipherRoundTripsAndRejectsAnotherKey() {
+        val key = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        val other = SecretKeySpec(ByteArray(32) { 8 }, "AES")
+        val encrypted = StoreCipher.encrypt("""{"a":1}""", key)
+        assertTrue(StoreCipher.isEncrypted(encrypted))
+        assertEquals("""{"a":1}""", StoreCipher.decrypt(encrypted, key))
+        assertThrows(Exception::class.java) { StoreCipher.decrypt(encrypted, other) }
+    }
+
+    @Test
+    fun unreadableFileIsSetAsideBeforeAnySave() {
+        val dir = Files.createTempDirectory("cwt-unreadable").toFile()
+        val file = File(dir, "wallets.json")
+        assertTrue(file.mkdir())
+        val store = WalletStore(file, PlainFileCrypto)
+
+        assertTrue(store.load().isEmpty())
+        assertEquals("wallets.json.bad", store.badCopy)
+        assertTrue(File(dir, "wallets.json.bad").exists())
+    }
+
+    @Test
+    fun walletWithUnknownCoinIsSetAside() {
+        val dir = Files.createTempDirectory("cwt-unknown").toFile()
+        val store = WalletStore(File(dir, "wallets.json"), PlainFileCrypto)
+        File(dir, "wallets.json").writeText(
+            """[{"coinId":"bitcoin","address":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"},""" +
+                """{"coinId":"inconnu","address":"x"}]""",
+        )
+
+        assertEquals(1, store.load().size)
+        assertEquals("wallets.json.bad", store.badCopy)
+    }
+
+    @Test
+    fun importRequiresAMoneroViewKey() {
+        val address =
+            "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A"
+        val key = "0123456789abcdef".repeat(4)
+        val (added, rejected) = validateImport(
+            listOf(
+                WalletPayload(c = "monero", a = address, v = ""),
+                WalletPayload(c = "monero", a = address, v = key),
+            ),
+            emptyList(),
+        )
+        assertEquals(1, added.size)
+        assertEquals(1, rejected.size)
+    }
+
+    @Test
+    fun theRealCodeMayNotReuseTheBisCode() {
+        val (salt, hash) = LockCode.hash("5678")
+        val settings = Settings(bisCodeSalt = salt, bisCodeHash = hash)
+        assertTrue(codeClashesWithBis("5678", settings))
+        assertFalse(codeClashesWithBis("0000", settings))
+        assertFalse(codeClashesWithBis("5678", settings.copy(bisCodeSalt = "", bisCodeHash = "")))
+    }
+
+    @Test
+    fun forcedQuoteRefreshIsThrottledForOneMinute() {
+        assertTrue(forceTooSoon(1_059_999, 1_000_000))
+        assertFalse(forceTooSoon(1_060_000, 1_000_000))
+        assertFalse(forceTooSoon(1_000_000, null))
+    }
+
+    @Test
+    fun savingWithWalletIdsDropsBalancesOfRemovedWallets() {
+        val dir = Files.createTempDirectory("cwt-prune").toFile()
+        val store = SnapshotStore(File(dir, "snapshot.json"), PlainFileCrypto)
+        store.save(
+            BalanceSnapshot(
+                balances = mapOf("a" to BalanceEntry(1.0, 1), "b" to BalanceEntry(2.0, 2)),
+            ),
+        )
+        store.save(BalanceSnapshot(), keepBalances = setOf("a"))
+        assertEquals(setOf("a"), store.load().balances.keys)
     }
 }

@@ -664,7 +664,7 @@ private fun MarketRow(
                 Text(price?.money(currency) ?: "…", style = MaterialTheme.typography.bodyLarge)
                 market?.change24h?.let { change ->
                     Text(
-                        change.percent(),
+                        "24 h : ${change.percent()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (change >= 0) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.error,
