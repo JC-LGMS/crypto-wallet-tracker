@@ -34,6 +34,7 @@ data class Settings(
     val lockCodeHash: String = "",
     val etherscanKey: String = "",
     val beaconchainKey: String = "",
+    val blockscoutKey: String = "",
     val hideBalances: Boolean = false,
     /** Code saisi au verrouillage pour ouvrir le jeu de portefeuilles de leurre. */
     val bisCodeSalt: String = "",

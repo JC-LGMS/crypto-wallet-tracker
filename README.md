@@ -33,7 +33,9 @@ une clé d'affichage (lecture seule) est aussi stockée.
   10 minutes tant que l'application est ouverte ; soldes et historique toutes les 24 h.
 - Choix de la **source de données** par portefeuille (RPC, explorateur…), avec ce qui est disponible
   (solde seul ou solde + transactions) indiqué à l'ajout et modifiable ensuite. Ethereum ajoute
-  etherscan.io et beaconcha.in, qui demandent une clé API gratuite (Réglages › Clés API).
+  etherscan.io et beaconcha.in, qui demandent une clé API gratuite (Réglages › Clés API, avec un
+  lien vers la page de création de chaque clé) ; une clé Blockscout facultative active l'API
+  officielle Blockscout pour Ethereum, sinon Routescan est utilisé sans clé.
 - Cours : CoinGecko par défaut, Binance en alternative. Graphiques : CoinGecko jusqu'à 1 an,
   Binance (ou Kraken) pour 2 ans, 5 ans et max.
 - Graphiques interactifs (1 h, 24 h, 7 j, 30 j, 1 an, 2 ans, 5 ans, max) : axes gradués, appui ou
@@ -55,20 +57,20 @@ une clé d'affichage (lecture seule) est aussi stockée.
   un graphique : même choix ; le bouton + à côté de « Marchés » en ajoute un. L'ordre des deux listes
   est mémorisé.
 - Un second code au verrouillage peut ouvrir des portefeuilles pas à nous.
-- Page À propos (en haut des réglages), changelog, version affichée `v1.21`.
+- Page À propos (en haut des réglages), changelog, version affichée `v1.22`.
 
 ## Installation
 
 APK de release signé :
 
 ```
-app/build/outputs/apk/release/CryptoWalletTracker-v1.21-release.apk
+app/build/outputs/apk/release/CryptoWalletTracker-v1.22-release.apk
 ```
 
 Transférer sur le téléphone et autoriser l'installation de sources inconnues. Ou :
 
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.21-release.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\release\CryptoWalletTracker-v1.22-release.apk
 ```
 
 Une version de debug (`app/build/outputs/apk/debug/app-debug.apk`) est aussi produite pour les tests.
@@ -103,13 +105,13 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat assembleRelease
 ```
 
-L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.21-release.apk` (signé,
+L'APK est écrit dans `app/build/outputs/apk/release/CryptoWalletTracker-v1.22-release.apk` (signé,
 optimisé par R8). `assembleDebug` produit `app/build/outputs/apk/debug/app-debug.apk`.
 Les SDK 34 et build-tools 34.0.0 restent installés pour les autres projets.
 
 ## Version
 
-`1.21` - voir `app/src/main/assets/CHANGELOG.md`.
+`1.22` - voir `app/src/main/assets/CHANGELOG.md`.
 
 ## Licence
 

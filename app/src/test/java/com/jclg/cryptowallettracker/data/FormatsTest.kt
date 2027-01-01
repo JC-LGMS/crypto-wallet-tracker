@@ -341,6 +341,7 @@ class FormatsTest {
                 hideBalances = true,
                 etherscanKey = "ek",
                 beaconchainKey = "bk",
+                blockscoutKey = "sk",
             ),
         )
         val text = WalletCodec.encodeBackup(backup)
@@ -352,6 +353,7 @@ class FormatsTest {
         assertEquals(PriceSource.BINANCE, decoded.settings!!.priceSource)
         assertEquals(6, decoded.settings!!.backgroundSyncHours)
         assertEquals("ek", decoded.settings!!.etherscanKey)
+        assertEquals("sk", decoded.settings!!.blockscoutKey)
         assertFalse(text.contains("lockCodeHash"))
         assertFalse(text.contains("bisCode"))
     }
@@ -537,6 +539,7 @@ class FormatsTest {
             hideBalances = true,
             etherscanKey = "ek",
             beaconchainKey = "bk",
+            blockscoutKey = "sk",
         )
         val current = Settings(
             homeCharts = listOf("bitcoin"),
@@ -565,25 +568,36 @@ class FormatsTest {
     }
 
     @Test
-    fun routescanBalanceParsesWeiAndReportsErrors() {
+    fun explorerBalanceParsesWeiAndReportsErrors() {
         assertEquals(
             1.5,
-            Balances.parseRoutescanBalance("""{"status":"1","message":"OK","result":"1500000000000000000"}"""),
+            Balances.parseExplorerBalance("""{"status":"1","message":"OK","result":"1500000000000000000"}"""),
             0.0,
         )
         assertThrows(IllegalStateException::class.java) {
-            Balances.parseRoutescanBalance("""{"status":"0","message":"NOTOK","result":"rate limited"}""")
+            Balances.parseExplorerBalance("""{"status":"0","message":"NOTOK","result":"rate limited"}""")
         }
     }
 
     @Test
-    fun routescanHistorySignsSentAndReceivedTransactions() {
+    fun explorerUrlUsesBlockscoutWhenAKeyIsSet() {
+        val query = "module=account&action=balance&address=0x1&tag=latest"
+        val without = Balances.ethereumExplorerUrl("", query)
+        assertTrue(without.startsWith("https://api.routescan.io/"))
+        assertFalse(without.contains("apikey"))
+        val withKey = Balances.ethereumExplorerUrl("secret", query)
+        assertTrue(withKey.startsWith("https://api.blockscout.com/v2/api?chain_id=1&"))
+        assertTrue(withKey.endsWith("&apikey=secret"))
+    }
+
+    @Test
+    fun explorerHistorySignsSentAndReceivedTransactions() {
         val address = "0x71ee6a81718fe1240cd24f43752145d4cce44e2c"
         val json = """{"status":"1","message":"OK","result":[""" +
             """{"hash":"0xaaa","from":"$address","to":"0xbbb","value":"1000000000000000000","timeStamp":"1798785203"},""" +
             """{"hash":"0xbbb","from":"0xccc","to":"$address","value":"2500000000000000000","timeStamp":"1798781435"}""" +
             """]}"""
-        val page = Balances.parseRoutescanTxs(json, address)
+        val page = Balances.parseExplorerTxs(json, address)
         assertEquals(2, page.txs.size)
         assertEquals(-1.0, page.txs[0].amount!!, 0.0)
         assertEquals(2.5, page.txs[1].amount!!, 0.0)
@@ -592,13 +606,13 @@ class FormatsTest {
         assertEquals("https://eth.blockscout.com/tx/0xaaa", page.txs[0].explorerUrl)
         assertFalse(page.hasMore)
 
-        val noTx = Balances.parseRoutescanTxs(
+        val noTx = Balances.parseExplorerTxs(
             """{"status":"0","message":"NOTOK","result":"No transactions found"}""",
             address,
         )
         assertTrue(noTx.txs.isEmpty())
         assertThrows(IllegalStateException::class.java) {
-            Balances.parseRoutescanTxs(
+            Balances.parseExplorerTxs(
                 """{"status":"0","message":"NOTOK","result":"rate limited"}""",
                 address,
             )
@@ -607,7 +621,7 @@ class FormatsTest {
         val many = (1..21).joinToString(",") {
             """{"hash":"0x$it","from":"$address","to":"0xbbb","value":"1","timeStamp":"1"}"""
         }
-        val page2 = Balances.parseRoutescanTxs("""{"status":"1","result":[$many]}""", address)
+        val page2 = Balances.parseExplorerTxs("""{"status":"1","result":[$many]}""", address)
         assertEquals(20, page2.txs.size)
         assertTrue(page2.hasMore)
     }

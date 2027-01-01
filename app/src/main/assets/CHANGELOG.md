@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 1.22 - 2027-01-01
+
+- Réglages › Clés API : champ « Clé API Blockscout » facultatif. Avec une clé gratuite
+  (dev.blockscout.com), le solde et l'historique Ethereum utilisent l'API officielle Blockscout ;
+  sans clé, Routescan reste utilisé. La clé est chiffrée et incluse dans l'export comme les autres.
+  Chaque champ de clé API a un lien vers la page où la récupérer.
+
 ## 1.21 - 2027-01-01
 
 - Ethereum : l'API Blockscout renvoie désormais un défi Cloudflare (HTTP 403). Le solde et

@@ -23,12 +23,14 @@ object Net {
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    fun get(url: String): String = execute(Request.Builder().url(url).get(), url)
+    fun get(url: String, bearerToken: String = ""): String =
+        execute(Request.Builder().url(url).get(), url, bearerToken)
 
     fun postJson(url: String, body: String): String =
         execute(Request.Builder().url(url).post(body.toRequestBody(JSON)), url)
 
-    private fun execute(builder: Request.Builder, url: String): String {
+    private fun execute(builder: Request.Builder, url: String, bearerToken: String = ""): String {
+        if (bearerToken.isNotBlank()) builder.header("Authorization", "Bearer $bearerToken")
         val agent = if (url.contains("coingecko.com")) BROWSER_UA else APP_UA
         val request = builder.header("User-Agent", agent).build()
         client.newCall(request).execute().use { response ->

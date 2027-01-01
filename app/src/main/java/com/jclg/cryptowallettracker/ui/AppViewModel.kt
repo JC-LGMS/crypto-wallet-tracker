@@ -166,6 +166,7 @@ internal fun mergeSettings(
         hideBalances = payload.hideBalances,
         etherscanKey = payload.etherscanKey,
         beaconchainKey = payload.beaconchainKey,
+        blockscoutKey = payload.blockscoutKey,
     )
 }
 
@@ -442,7 +443,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchBalance(wallet: Wallet, failures: MutableList<String>, generation: Int) {
         val settings = _state.value.settings
         val result = runCatching {
-            Balances.balance(wallet, settings.etherscanKey, settings.beaconchainKey)
+            Balances.balance(
+                wallet,
+                settings.etherscanKey,
+                settings.beaconchainKey,
+                settings.blockscoutKey,
+            )
         }
         _state.update { s ->
             val previous = s.balances[wallet.id] ?: Balance()
@@ -577,8 +583,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(history = it.history + (wallet.id to (current ?: HistoryState()).copy(loading = true, error = null)))
         }
+        val blockscoutKey = _state.value.settings.blockscoutKey
         viewModelScope.launch {
-            val result = runCatching { Balances.history(wallet) }
+            val result = runCatching { Balances.history(wallet, blockscoutKey) }
             _state.update { s ->
                 val previous = s.history[wallet.id] ?: HistoryState()
                 val history = result.fold(
@@ -679,11 +686,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setApiKeys(etherscanKey: String, beaconchainKey: String) {
+    fun setApiKeys(etherscanKey: String, beaconchainKey: String, blockscoutKey: String) {
         updateSettings {
             it.copy(
                 etherscanKey = etherscanKey.trim(),
                 beaconchainKey = beaconchainKey.trim(),
+                blockscoutKey = blockscoutKey.trim(),
             )
         }
     }

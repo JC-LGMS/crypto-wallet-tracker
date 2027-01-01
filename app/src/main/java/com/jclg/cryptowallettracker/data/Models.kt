@@ -74,6 +74,7 @@ data class SettingsPayload(
     val hideBalances: Boolean = false,
     val etherscanKey: String = "",
     val beaconchainKey: String = "",
+    val blockscoutKey: String = "",
 ) {
     companion object {
         fun from(settings: Settings) = SettingsPayload(
@@ -86,6 +87,7 @@ data class SettingsPayload(
             hideBalances = settings.hideBalances,
             etherscanKey = settings.etherscanKey,
             beaconchainKey = settings.beaconchainKey,
+            blockscoutKey = settings.blockscoutKey,
         )
     }
 }

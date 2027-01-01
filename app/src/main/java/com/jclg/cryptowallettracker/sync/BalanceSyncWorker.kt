@@ -61,7 +61,12 @@ class BalanceSyncWorker(
                 chunk.map { wallet ->
                     async {
                         wallet to runCatching {
-                            Balances.balance(wallet, settings.etherscanKey, settings.beaconchainKey)
+                            Balances.balance(
+                                wallet,
+                                settings.etherscanKey,
+                                settings.beaconchainKey,
+                                settings.blockscoutKey,
+                            )
                         }.getOrNull()
                     }
                 }.awaitAll()

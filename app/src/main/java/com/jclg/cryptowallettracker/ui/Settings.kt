@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jclg.cryptowallettracker.BuildConfig
@@ -64,7 +65,7 @@ fun SettingsScreen(
     onNotify: (Boolean) -> Unit,
     onLock: (LockType, String) -> Unit,
     onBisCode: (String) -> Unit,
-    onApiKeys: (String, String) -> Unit,
+    onApiKeys: (String, String, String) -> Unit,
 ) {
     var currencyDialog by remember { mutableStateOf(false) }
     var lockSetup by remember { mutableStateOf<LockType?>(null) }
@@ -76,12 +77,18 @@ fun SettingsScreen(
     var beaconchainKey by remember(state.settings.beaconchainKey) {
         mutableStateOf(state.settings.beaconchainKey)
     }
+    var blockscoutKey by remember(state.settings.blockscoutKey) {
+        mutableStateOf(state.settings.blockscoutKey)
+    }
     var etherscanFocused by remember { mutableStateOf(false) }
     var beaconchainFocused by remember { mutableStateOf(false) }
+    var blockscoutFocused by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     val keysChanged = etherscanKey.trim() != state.settings.etherscanKey ||
-        beaconchainKey.trim() != state.settings.beaconchainKey
+        beaconchainKey.trim() != state.settings.beaconchainKey ||
+        blockscoutKey.trim() != state.settings.blockscoutKey
     fun commitKeys() {
-        if (keysChanged) onApiKeys(etherscanKey, beaconchainKey)
+        if (keysChanged) onApiKeys(etherscanKey, beaconchainKey, blockscoutKey)
     }
     BackHandler {
         commitKeys()
@@ -187,8 +194,9 @@ fun SettingsScreen(
 
                 SectionTitle("Clés API")
                 Text(
-                    "Les sources etherscan.io et beaconcha.in exigent une clé gratuite, " +
-                        "créée sur leur site. Les autres sources n'en ont pas besoin.",
+                    "Les sources etherscan.io et beaconcha.in exigent une clé gratuite, créée sur " +
+                        "leur site. La clé Blockscout est facultative pour Ethereum : sans elle, " +
+                        "Routescan est utilisé. Les autres sources n'en ont pas besoin.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -204,6 +212,9 @@ fun SettingsScreen(
                             etherscanFocused = focus.isFocused
                         },
                 )
+                TextButton(onClick = { uriHandler.openUri("https://etherscan.io/myapikey") }) {
+                    Text("Où récupérer la clé Etherscan")
+                }
                 OutlinedTextField(
                     value = beaconchainKey,
                     onValueChange = { beaconchainKey = it },
@@ -216,6 +227,24 @@ fun SettingsScreen(
                             beaconchainFocused = focus.isFocused
                         },
                 )
+                TextButton(onClick = { uriHandler.openUri("https://beaconcha.in/user/settings#api") }) {
+                    Text("Où récupérer la clé beaconcha.in")
+                }
+                OutlinedTextField(
+                    value = blockscoutKey,
+                    onValueChange = { blockscoutKey = it },
+                    label = { Text("Clé API Blockscout (facultative)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (blockscoutFocused && !focus.isFocused) commitKeys()
+                            blockscoutFocused = focus.isFocused
+                        },
+                )
+                TextButton(onClick = { uriHandler.openUri("https://dev.blockscout.com/") }) {
+                    Text("Où récupérer la clé Blockscout")
+                }
                 TextButton(onClick = { commitKeys() }, enabled = keysChanged) {
                     Text("Enregistrer les clés")
                 }

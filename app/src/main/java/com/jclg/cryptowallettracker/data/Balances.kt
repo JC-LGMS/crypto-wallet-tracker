@@ -20,14 +20,16 @@ import java.math.BigInteger
 object Balances {
     private val json = Json { ignoreUnknownKeys = true }
     private const val ETH_RPC = "https://ethereum-rpc.publicnode.com"
-    // L'API Blockscout renvoie désormais un défi Cloudflare ; Routescan la remplace sans clé.
+    // L'API publique Blockscout est derrière Cloudflare ; sans clé, Routescan la remplace.
     private const val ROUTESCAN_ETH =
         "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
+    private const val BLOCKSCOUT_API = "https://api.blockscout.com"
 
     suspend fun balance(
         wallet: Wallet,
         etherscanKey: String = "",
         beaconchainKey: String = "",
+        blockscoutKey: String = "",
     ): Double = withContext(Dispatchers.IO) {
         val coin = wallet.coin ?: error("crypto inconnue")
         when (val source = wallet.sourceOrFirst ?: error("aucune source de solde pour ${coin.symbol}")) {
@@ -38,7 +40,7 @@ object Balances {
             SourceId.ERC20_RPC ->
                 evmBalance(ETH_RPC, wallet.address, coin.contract, coin.decimals)
 
-            SourceId.BLOCKSCOUT -> routescanBalance(wallet.address)
+            SourceId.BLOCKSCOUT -> blockscoutBalance(wallet.address, blockscoutKey)
             SourceId.ETHERSCAN -> etherscanBalance(wallet.address, etherscanKey)
             SourceId.BEACONCHAIN -> beaconchainBalance(wallet.address, beaconchainKey)
             SourceId.MEMPOOL -> mempoolBalance("https://mempool.space", wallet.address)
@@ -67,9 +69,9 @@ object Balances {
         }
     }
 
-    suspend fun history(wallet: Wallet): HistoryPage = withContext(Dispatchers.IO) {
+    suspend fun history(wallet: Wallet, blockscoutKey: String = ""): HistoryPage = withContext(Dispatchers.IO) {
         when (wallet.sourceOrFirst) {
-            SourceId.BLOCKSCOUT -> routescanTxs(wallet.address)
+            SourceId.BLOCKSCOUT -> blockscoutTxs(wallet.address, blockscoutKey)
             SourceId.MEMPOOL -> btcTxs("https://mempool.space", wallet.address)
             SourceId.BLOCKSTREAM -> btcTxs("https://blockstream.info", wallet.address)
             SourceId.DCRDATA -> dcrTxs(wallet.address)
@@ -96,17 +98,26 @@ object Balances {
         return root
     }
 
-    private suspend fun routescanBalance(address: String): Double = parseRoutescanBalance(
-        Net.get("$ROUTESCAN_ETH?module=account&action=balance&address=$address&tag=latest"),
-    )
+    internal fun ethereumExplorerUrl(key: String, query: String): String = if (key.isBlank()) {
+        "$ROUTESCAN_ETH?$query"
+    } else {
+        "$BLOCKSCOUT_API/v2/api?chain_id=1&$query&apikey=$key"
+    }
 
-    internal fun parseRoutescanBalance(text: String): Double {
+    private suspend fun blockscoutBalance(address: String, key: String): Double {
+        val query = "module=account&action=balance&address=$address&tag=latest"
+        return parseExplorerBalance(
+            Net.get(ethereumExplorerUrl(key, query), bearerToken = key),
+        )
+    }
+
+    internal fun parseExplorerBalance(text: String): Double {
         val root = json.parseToJsonElement(text).jsonObject
         val result = root["result"]?.jsonPrimitive?.contentOrNull
         if (root["status"]?.jsonPrimitive?.contentOrNull != "1") {
-            error(result ?: "réponse Routescan invalide")
+            error(result ?: "réponse de l'explorateur invalide")
         }
-        val wei = result?.toBigIntegerOrNull() ?: error("solde Routescan illisible")
+        val wei = result?.toBigIntegerOrNull() ?: error("solde de l'explorateur illisible")
         return BigDecimal(wei).movePointLeft(18).toDouble()
     }
 
@@ -139,19 +150,19 @@ object Balances {
         return ether.toDoubleOrNull() ?: error("solde beaconcha.in illisible")
     }
 
-    private suspend fun routescanTxs(address: String): HistoryPage = parseRoutescanTxs(
-        Net.get(
-            "$ROUTESCAN_ETH?module=account&action=txlist&address=$address" +
-                "&page=1&offset=21&sort=desc",
-        ),
-        address,
-    )
+    private suspend fun blockscoutTxs(address: String, key: String): HistoryPage {
+        val query = "module=account&action=txlist&address=$address&page=1&offset=21&sort=desc"
+        return parseExplorerTxs(
+            Net.get(ethereumExplorerUrl(key, query), bearerToken = key),
+            address,
+        )
+    }
 
-    internal fun parseRoutescanTxs(text: String, address: String): HistoryPage {
+    internal fun parseExplorerTxs(text: String, address: String): HistoryPage {
         val root = json.parseToJsonElement(text).jsonObject
         val result = root["result"]
         if (root["status"]?.jsonPrimitive?.contentOrNull != "1" && result !is JsonArray) {
-            val message = result?.jsonPrimitive?.contentOrNull ?: "réponse Routescan invalide"
+            val message = result?.jsonPrimitive?.contentOrNull ?: "réponse de l'explorateur invalide"
             if (!message.contains("No transactions", ignoreCase = true)) error(message)
         }
         val items = (result as? JsonArray).orEmpty()
