@@ -3,6 +3,7 @@
 package com.jclg.cryptowallettracker.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.util.UUID
 
 @Serializable
@@ -43,7 +44,7 @@ data class WalletPayload(
             coinId = coin.id,
             source = source,
             address = a.trim(),
-            viewKey = v.trim(),
+            viewKey = if (coin.symbol == "XMR") v.trim() else "",
             name = n.trim(),
             comment = m.trim(),
         )
@@ -91,13 +92,15 @@ data class SettingsPayload(
 
 /**
  * Fichier d'export : portefeuilles, marchés de l'accueil et réglages.
- * `markets`/`settings` valent null dans un ancien fichier ou pour un export en mode leurre.
+ * Un ancien fichier peut ne contenir que les portefeuilles (`markets`/`settings` null).
  */
 @Serializable
 data class BackupPayload(
     val wallets: List<WalletPayload> = emptyList(),
     val markets: List<String>? = null,
     val settings: SettingsPayload? = null,
+    /** Entrées ou sections ignorées par le décodage tolérant (jamais sérialisé). */
+    @Transient val rejected: List<String> = emptyList(),
 )
 
 data class Balance(

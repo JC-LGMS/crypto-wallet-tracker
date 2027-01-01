@@ -1,5 +1,19 @@
 # Journal des modifications
 
+## 1.20 - 2027-01-01
+
+- Import : un export sans portefeuille (marchés et réglages seuls) est accepté ; une entrée de
+  portefeuille ou des réglages illisibles n'empêchent plus d'importer le reste, et le rapport
+  précise ce qui a été ignoré.
+- Stockage : un échec d'écriture est signalé sans fermer l'application ; une copie `.bad` peut être
+  restaurée depuis l'avertissement ; les adresses sont revérifiées au chargement ; le snapshot est
+  relu hors du fil principal.
+- Clés API : enregistrées à la perte de focus ou sur le bouton, plus à chaque frappe.
+- Synchro de fond : pas de notification si le snapshot n'a pas pu être enregistré ; les
+  rafraîchissements forcés des cours sont temporisés aussi après un échec.
+- Divers : clé d'affichage Monero uniquement, textes du second code, tests de chiffrement et de
+  couverture des réglages, build release dans la CI.
+
 ## 1.19 - 2026-12-07
 
 - Export/import : le fichier contient désormais les marchés de l'accueil et les réglages (thème,

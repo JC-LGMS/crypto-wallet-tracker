@@ -5,6 +5,7 @@ package com.jclg.cryptowallettracker.data
 import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import java.io.File
@@ -32,7 +33,7 @@ class WalletStore(private val file: File, private val crypto: FileCrypto) {
         }
         val encrypted = crypto.isEncrypted(raw)
         val text = try {
-            if (encrypted) crypto.decrypt(raw) else raw
+            decrypt(raw)
         } catch (e: Exception) {
             // Clé absente (autre appareil) ou contenu altéré : ne jamais l'écraser.
             setAside(raw)
@@ -45,22 +46,59 @@ class WalletStore(private val file: File, private val crypto: FileCrypto) {
         }
         // Une seule entrée abîmée ne doit pas effacer les autres, mais elle ne doit pas
         // disparaître en silence : on garde une copie complète du fichier d'origine.
+        val (wallets, dropped) = parse(elements)
+        if (dropped) writeBad(text)
+        // Migration d'un fichier des versions ≤ 1.17 (clair sur le disque).
+        if (!encrypted) save(wallets)
+        return wallets
+    }
+
+    /** Relit la copie `.bad` et rend les entrées valides qu'elle contient. */
+    fun readBadCopy(): List<Wallet> {
+        val bad = File(file.parentFile, "${file.name}.bad")
+        if (!bad.exists()) return emptyList()
+        val raw = runCatching { bad.readText() }.getOrNull() ?: return emptyList()
+        val text = runCatching { decrypt(raw) }.getOrNull() ?: return emptyList()
+        val elements = runCatching { json.parseToJsonElement(text).jsonArray }.getOrNull()
+            ?: return emptyList()
+        return parse(elements).first
+    }
+
+    private fun parse(elements: List<JsonElement>): Pair<List<Wallet>, Boolean> {
         val wallets = ArrayList<Wallet>(elements.size)
         var dropped = false
         elements.forEach { element ->
             val wallet = runCatching { json.decodeFromJsonElement<Wallet>(element) }.getOrNull()
-            // Une crypto inconnue (ou sans source) donnerait une ligne invisible mais comptée
-            // dans le total : on la traite comme une entrée abîmée.
-            val migrated = wallet?.let(::migrate)?.takeIf { it.coin?.sources?.isNotEmpty() == true }
+            val migrated = wallet?.let(::migrate)?.let(::normalized)
             if (migrated == null) dropped = true else wallets.add(migrated)
         }
-        if (dropped) {
-            val bad = File(file.parentFile, "${file.name}.bad")
-            if (runCatching { bad.writeText(crypto.encrypt(text)) }.isSuccess) badCopy = bad.name
+        return wallets to dropped
+    }
+
+    /** Une crypto sans source ou une adresse invalide ne doit jamais être affichée ni appelée. */
+    private fun normalized(wallet: Wallet): Wallet? {
+        val coin = wallet.coin ?: return null
+        val trimmed = if (wallet.address != wallet.address.trim()) {
+            wallet.copy(address = wallet.address.trim())
+        } else {
+            wallet
         }
-        // Migration d'un fichier des versions ≤ 1.17 (clair sur le disque).
-        if (!encrypted) runCatching { save(wallets) }
-        return wallets
+        return trimmed.takeIf { coin.sources.isNotEmpty() && coin.matchesAddress(it.address) }
+    }
+
+    private fun decrypt(raw: String): String =
+        if (crypto.isEncrypted(raw)) crypto.decrypt(raw) else raw
+
+    /** Réécrit `.bad` seulement si son contenu a changé (l'IV AES rend les octets différents). */
+    private fun writeBad(plain: String) {
+        val bad = File(file.parentFile, "${file.name}.bad")
+        val rawBad = runCatching { bad.readText() }.getOrNull()
+        val existing = rawBad?.let { runCatching { decrypt(it) }.getOrNull() }
+        if (rawBad != null && crypto.isEncrypted(rawBad) && existing == plain) {
+            badCopy = bad.name
+            return
+        }
+        if (runCatching { bad.writeText(crypto.encrypt(plain)) }.isSuccess) badCopy = bad.name
     }
 
     /** Met le fichier illisible de côté, chiffré si son contenu était encore en clair. */
@@ -83,11 +121,12 @@ class WalletStore(private val file: File, private val crypto: FileCrypto) {
         return wallet.copy(coinId = coin.id, source = coin.sources.firstOrNull())
     }
 
-    fun save(wallets: List<Wallet>) {
+    fun save(wallets: List<Wallet>): Boolean = runCatching {
         val tmp = File(file.parentFile, "${file.name}.tmp")
         tmp.writeText(crypto.encrypt(json.encodeToString(wallets)))
-        if (tmp.renameTo(file)) return
+        if (tmp.renameTo(file)) return@runCatching true
         file.writeText(tmp.readText())
         tmp.delete()
-    }
+        true
+    }.getOrDefault(false)
 }

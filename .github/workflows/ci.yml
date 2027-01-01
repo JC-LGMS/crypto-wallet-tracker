@@ -21,3 +21,5 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest --no-daemon
+      - name: Build release (R8)
+        run: ./gradlew assembleRelease --no-daemon

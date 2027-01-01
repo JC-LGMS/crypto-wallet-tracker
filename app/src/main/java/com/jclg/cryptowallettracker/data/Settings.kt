@@ -35,7 +35,7 @@ data class Settings(
     val etherscanKey: String = "",
     val beaconchainKey: String = "",
     val hideBalances: Boolean = false,
-    /** Code saisi au verrouillage pour afficher des portefeuilles factices. */
+    /** Code saisi au verrouillage pour ouvrir le jeu de portefeuilles de leurre. */
     val bisCodeSalt: String = "",
     val bisCodeHash: String = "",
 ) {
@@ -69,12 +69,13 @@ class SettingsStore(context: Context, private val crypto: FileCrypto = KeystoreF
         prefs.edit().putBoolean(KEY_BIS_SESSION, active).apply()
     }
 
-    fun save(settings: Settings) {
+    fun save(settings: Settings): Boolean = runCatching {
         val previous = prefs.getString(KEY, null)
         val editor = prefs.edit()
         if (previous != null) editor.putString(KEY_BACKUP, encryptStored(previous))
         editor.putString(KEY, encryptStored(json.encodeToString(settings))).apply()
-    }
+        true
+    }.getOrDefault(false)
 
     private fun decodeStored(stored: String?): Settings? = stored?.let {
         runCatching {

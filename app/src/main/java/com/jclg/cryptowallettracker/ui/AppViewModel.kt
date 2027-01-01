@@ -144,9 +144,10 @@ internal fun validateImport(
     return added to rejected
 }
 
-/** Vrai si un rafraîchissement forcé est inutile : les cours ont moins d'une minute. */
-internal fun forceTooSoon(now: Long, lastFetchedAt: Long?): Boolean =
-    lastFetchedAt != null && now - lastFetchedAt < 60_000L
+/** Vrai si un rafraîchissement forcé est inutile : réussite ou tentative de moins d'une minute. */
+internal fun forceTooSoon(now: Long, lastFetchedAt: Long?, lastAttemptAt: Long? = null): Boolean =
+    (lastFetchedAt != null && now - lastFetchedAt < 60_000L) ||
+        (lastAttemptAt != null && now - lastAttemptAt < 60_000L)
 
 /** Applique les réglages et marchés importés sans toucher au verrou ni au jeu bis. */
 internal fun mergeSettings(
@@ -187,6 +188,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var quotesLoading = false
+    private var quoteAttemptAt: Long? = null
     private var activeRefreshes = 0
     private var pendingImport: String? = null
 
@@ -194,22 +196,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Le marqueur de session leurre ne survit pas à la mort du processus.
         settingsStore.setBisSession(false)
         _state.update { it.copy(settingsUnreadable = settingsStore.loadError) }
-        val saved = snapshotStore.load()
-        if (saved.balances.isNotEmpty() || saved.markets.isNotEmpty()) {
-            _state.update { s ->
-                s.copy(
-                    balances = s.balances + saved.balances.mapValues { (_, entry) ->
-                        Balance(amount = entry.amount, updatedAt = entry.updatedAt)
-                    },
-                    markets = saved.markets.ifEmpty { s.markets },
-                    rates = Rates(saved.rates.byCurrency.ifEmpty { s.rates.byCurrency }),
-                    quotesUpdatedAt = saved.quotesUpdatedAt ?: s.quotesUpdatedAt,
-                )
-            }
-        }
         SyncScheduler.apply(app, _state.value.settings.backgroundSyncHours)
         storageWarning(store)?.let { warning -> _state.update { it.copy(storageError = warning) } }
-        sync()
+        val generation = modeGeneration
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { snapshotStore.load() }
+            if (staleGeneration(generation)) return@launch
+            applySavedSnapshot(saved)
+            sync()
+        }
     }
 
     /**
@@ -220,7 +215,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (bisMode == enabled) return
         bisMode = enabled
         modeGeneration++
+        val generation = modeGeneration
         settingsStore.setBisSession(enabled)
+        var seeded = false
         if (enabled) {
             activeStore = bisStore
             activeSnapshotStore = bisSnapshotStore
@@ -229,21 +226,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Versions ≤ 1.11 : adresses factices, remplacées une fois par les vraies.
             val wallets = Bis.walletsFor(stored, exists)
             val changed = wallets != stored
-            if (changed) bisStore.save(wallets)
-            val saved = bisSnapshotStore.load()
+            seeded = changed && bisStore.save(wallets)
+            val saveFailed = changed && !seeded
+            val shown = if (saveFailed) stored else wallets
+            val shownIds = shown.mapTo(HashSet()) { it.id }
             val settings = settingsStore.load()
             _state.update { s ->
                 s.copy(
-                    wallets = wallets,
+                    wallets = shown,
                     settings = settings.copy(
                         homeCharts = settings.bisHomeCharts ?: Bis.wallets.map { it.coinId },
                     ),
                     settingsUnreadable = settingsStore.loadError,
-                    // Soldes relus si les portefeuilles ont changé : ceux de l'ancienne liste
+                    // Soldes relus du snapshot après coup : ceux de l'ancienne liste
                     // ne correspondent plus aux adresses.
-                    balances = s.balances + (if (changed) emptyMap() else saved.balances.mapValues { (_, entry) ->
-                        Balance(amount = entry.amount, updatedAt = entry.updatedAt)
-                    }),
+                    balances = if (seeded) s.balances.filterKeys { it !in shownIds } else s.balances,
                     refreshing = false,
                     message = null,
                     syncErrors = emptyList(),
@@ -253,6 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     storageError = storageWarning(bisStore),
                 )
             }
+            if (saveFailed) showMessage("Enregistrement impossible")
         } else {
             activeStore = store
             activeSnapshotStore = snapshotStore
@@ -271,8 +269,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        viewModelScope.launch { persistSnapshot() }
-        sync(force = false)
+        val targetSnapshotStore = if (enabled) bisSnapshotStore else snapshotStore
+        val skipSavedBalances = seeded
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { targetSnapshotStore.load() }
+            if (staleGeneration(generation)) return@launch
+            applySavedSnapshot(if (skipSavedBalances) saved.copy(balances = emptyMap()) else saved)
+            persistSnapshot()
+            sync(force = false)
+        }
+    }
+
+    /** Intègre un snapshot relu du disque sans écraser des données plus récentes en mémoire. */
+    private fun applySavedSnapshot(saved: BalanceSnapshot) {
+        if (saved.balances.isEmpty() && saved.markets.isEmpty() &&
+            saved.rates.byCurrency.isEmpty() && saved.quotesUpdatedAt == null
+        ) return
+        _state.update { s ->
+            val balances = s.balances.toMutableMap()
+            saved.balances.forEach { (id, entry) ->
+                val current = balances[id]
+                if (current == null || (current.updatedAt ?: 0L) <= entry.updatedAt) {
+                    balances[id] = (current ?: Balance()).copy(
+                        amount = entry.amount,
+                        updatedAt = entry.updatedAt,
+                        error = null,
+                    )
+                }
+            }
+            val useSavedQuotes = saved.markets.isNotEmpty() &&
+                (s.quotesUpdatedAt == null || (saved.quotesUpdatedAt ?: 0L) >= s.quotesUpdatedAt)
+            s.copy(
+                balances = balances,
+                markets = if (useSavedQuotes) saved.markets else s.markets,
+                rates = if (saved.rates.byCurrency.isNotEmpty() &&
+                    (useSavedQuotes || s.rates.byCurrency.size <= 1)
+                ) {
+                    Rates(saved.rates.byCurrency)
+                } else {
+                    s.rates
+                },
+                quotesUpdatedAt = if (useSavedQuotes) {
+                    saved.quotesUpdatedAt ?: s.quotesUpdatedAt
+                } else {
+                    s.quotesUpdatedAt
+                },
+            )
+        }
     }
 
     /**
@@ -367,6 +410,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchQuotes(force: Boolean, failures: MutableList<String>) {
         if (quotesLoading) return
         quotesLoading = true
+        quoteAttemptAt = System.currentTimeMillis()
         val source = _state.value.settings.priceSource
         runCatching { Markets.snapshot(source, force) }
             .onSuccess { applyQuotes(it) }
@@ -431,7 +475,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refreshQuotes(force: Boolean = false) {
         if (quotesLoading) return
-        if (force && forceTooSoon(System.currentTimeMillis(), _state.value.quotesUpdatedAt)) return
+        if (force && forceTooSoon(
+                System.currentTimeMillis(),
+                _state.value.quotesUpdatedAt,
+                quoteAttemptAt,
+            )
+        ) return
         viewModelScope.launch {
             fetchQuotes(force, Collections.synchronizedList(mutableListOf()))
         }
@@ -456,9 +505,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun upsert(wallet: Wallet) {
         val list = _state.value.wallets
         val index = list.indexOfFirst { it.id == wallet.id }
+        val old = list.getOrNull(index)
+        val updated = if (index >= 0) list.toMutableList().also { it[index] = wallet } else list + wallet
+        if (!persist(updated)) return
         // Changer de crypto, d'adresse ou de source invalide le solde et les transactions de l'ancienne.
-        if (index >= 0) {
-            val old = list[index]
+        if (old != null) {
             val identityChanged = old.coinId != wallet.coinId || old.address != wallet.address ||
                 old.sourceOrFirst != wallet.sourceOrFirst || old.viewKey != wallet.viewKey
             if (identityChanged) {
@@ -467,12 +518,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        persist(if (index >= 0) list.toMutableList().also { it[index] = wallet } else list + wallet)
         refreshWallet(wallet)
     }
 
     fun delete(wallet: Wallet) {
-        persist(_state.value.wallets.filterNot { it.id == wallet.id })
+        if (!persist(_state.value.wallets.filterNot { it.id == wallet.id })) return
         _state.update {
             it.copy(
                 balances = it.balances - wallet.id,
@@ -494,7 +544,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setWalletSource(wallet: Wallet, source: SourceId) {
         val updated = wallet.copy(source = source)
-        persist(_state.value.wallets.map { if (it.id == updated.id) updated else it })
+        if (!persist(_state.value.wallets.map { if (it.id == updated.id) updated else it })) return
         refreshWallet(updated, force = true)
     }
 
@@ -553,11 +603,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setTheme(mode: ThemeMode) = updateSettings { it.copy(theme = mode) }
+    fun setTheme(mode: ThemeMode) {
+        updateSettings { it.copy(theme = mode) }
+    }
 
-    fun setCurrency(currency: Currency) = updateSettings { it.copy(currency = currency) }
+    fun setCurrency(currency: Currency) {
+        updateSettings { it.copy(currency = currency) }
+    }
 
-    fun setHideBalances(hidden: Boolean) = updateSettings { it.copy(hideBalances = hidden) }
+    fun setHideBalances(hidden: Boolean) {
+        updateSettings { it.copy(hideBalances = hidden) }
+    }
 
     /** Enregistre un PIN ou un schéma (haché) ; [LockType.NONE] efface le verrou. */
     fun setLock(type: LockType, code: String = "") {
@@ -596,7 +652,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Enregistre (ou efface) le code qui ouvre les portefeuilles factices. */
+    /** Enregistre (ou efface) le code qui ouvre le jeu de portefeuilles de leurre. */
     fun setBisCode(code: String) {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
@@ -617,26 +673,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (salt, hash) = withContext(Dispatchers.Default) { LockCode.hash(trimmed) }
-            updateSettings { it.copy(bisCodeSalt = salt, bisCodeHash = hash) }
-            showMessage("Code enregistré.")
+            if (updateSettings { it.copy(bisCodeSalt = salt, bisCodeHash = hash) }) {
+                showMessage("Code enregistré.")
+            }
         }
     }
 
-    fun setEtherscanKey(key: String) = updateSettings { it.copy(etherscanKey = key.trim()) }
+    fun setApiKeys(etherscanKey: String, beaconchainKey: String) {
+        updateSettings {
+            it.copy(
+                etherscanKey = etherscanKey.trim(),
+                beaconchainKey = beaconchainKey.trim(),
+            )
+        }
+    }
 
-    fun setBeaconchainKey(key: String) = updateSettings { it.copy(beaconchainKey = key.trim()) }
-
-    fun setNotifyBalanceChange(enabled: Boolean) =
+    fun setNotifyBalanceChange(enabled: Boolean) {
         updateSettings { it.copy(notifyBalanceChange = enabled) }
+    }
 
     fun setBackgroundSyncHours(hours: Int) {
-        updateSettings { it.copy(backgroundSyncHours = hours) }
-        SyncScheduler.apply(getApplication(), hours)
+        if (updateSettings { it.copy(backgroundSyncHours = hours) }) {
+            SyncScheduler.apply(getApplication(), hours)
+        }
     }
 
     fun setPriceSource(source: PriceSource) {
-        updateSettings { it.copy(priceSource = source) }
-        sync(force = true)
+        if (updateSettings { it.copy(priceSource = source) }) sync(force = true)
     }
 
     fun toggleHomeChart(coinId: String) {
@@ -681,20 +744,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val existing = _state.value.wallets
         val (added, rejected) = validateImport(backup.wallets, existing)
-        if (added.isNotEmpty()) persist(existing + added)
+        val walletsSaved = added.isEmpty() || persist(existing + added)
+        val imported = if (walletsSaved) added.size else 0
+        val failures = if (walletsSaved) backup.rejected + rejected
+        else backup.rejected + rejected + "Portefeuilles non enregistrés"
         var note: String? = null
         var settingsApplied = false
-        if (backup.settings != null || backup.markets != null) {
-            var merged = mergeSettings(_state.value.settings, backup.settings, backup.markets)
+        var priceSourceChanged = false
+        val hasSettings = backup.settings != null
+        val hasMarkets = backup.markets != null
+        if (hasSettings || hasMarkets) {
+            val previous = _state.value.settings
+            var merged = mergeSettings(previous, backup.settings, backup.markets)
             // En mode bis, les marchés importés deviennent ceux de ce jeu, sans toucher aux vrais.
             if (bisMode && backup.markets != null) merged = merged.copy(bisHomeCharts = backup.markets)
-            updateSettings { merged }
-            SyncScheduler.apply(getApplication(), merged.backgroundSyncHours)
-            if (!bisMode) note = "Réglages et marchés importés."
-            settingsApplied = true
+            if (updateSettings { merged }) {
+                SyncScheduler.apply(getApplication(), merged.backgroundSyncHours)
+                if (!bisMode) {
+                    note = when {
+                        hasSettings && hasMarkets -> "Réglages et marchés importés."
+                        hasSettings -> "Réglages importés."
+                        else -> "Marchés importés."
+                    }
+                }
+                settingsApplied = true
+                priceSourceChanged = previous.priceSource != merged.priceSource
+            }
         }
-        if (added.isNotEmpty() || settingsApplied) sync(force = settingsApplied)
-        _state.update { it.copy(importReport = ImportReport(added.size, rejected, note)) }
+        if (walletsSaved && added.isNotEmpty() || settingsApplied) sync(force = priceSourceChanged)
+        _state.update { it.copy(importReport = ImportReport(imported, failures, note)) }
     }
 
     fun clearImportReport() {
@@ -705,9 +783,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(storageError = null) }
     }
 
+    /** Tente de récupérer les entrées valides de la copie `.bad`. */
+    fun restoreBadCopy() {
+        val existing = _state.value.wallets
+        val recovered = activeStore.readBadCopy()
+        if (recovered.isEmpty()) {
+            showMessage("Aucune entrée récupérable dans la copie")
+            return
+        }
+        val seen = existing.mapTo(HashSet()) { addressKey(it) }
+        val added = recovered.filter { seen.add(addressKey(it)) }
+        if (added.isEmpty()) {
+            showMessage("Aucune entrée à restaurer dans la copie")
+            return
+        }
+        if (!persist(existing + added)) return
+        _state.update { it.copy(storageError = null) }
+        showMessage("${added.size} portefeuille(s) restauré(s)")
+        sync()
+    }
+
     private fun storageWarning(walletStore: WalletStore): String? = walletStore.badCopy?.let { name ->
         "Le fichier de portefeuilles contenait des données illisibles. Une copie du fichier " +
-            "d'origine est conservée sous $name ; les entrées concernées ne sont pas affichées."
+            "d'origine est conservée sous $name ; les entrées concernées ne sont pas affichées. " +
+            "Utilisez « Restaurer la copie » pour récupérer les entrées valides."
     }
 
     fun exportTo(uri: Uri, code: String = "") {
@@ -805,17 +904,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Une synchro commencée dans l'autre mode n'écrit rien : elle nommerait les mauvais portefeuilles. */
     private fun staleGeneration(generation: Int): Boolean = generation != modeGeneration
 
-    private fun updateSettings(block: (Settings) -> Settings) {
+    private fun updateSettings(block: (Settings) -> Settings): Boolean {
         val settings = block(_state.value.settings)
         // En mode leurre, la liste de marchés réelle ne doit jamais être écrasée.
         val toSave = if (bisMode) settings.copy(homeCharts = settingsStore.load().homeCharts) else settings
-        settingsStore.save(toSave)
+        if (!settingsStore.save(toSave)) {
+            showMessage("Enregistrement impossible")
+            return false
+        }
         _state.update { it.copy(settings = settings) }
+        return true
     }
 
-    private fun persist(wallets: List<Wallet>) {
-        activeStore.save(wallets)
+    private fun persist(wallets: List<Wallet>): Boolean {
+        if (!activeStore.save(wallets)) {
+            showMessage("Enregistrement impossible")
+            return false
+        }
         _state.update { it.copy(wallets = wallets) }
+        return true
     }
 
     private suspend fun persistSnapshot() {

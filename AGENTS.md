@@ -20,10 +20,12 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 `app/proguard-rules.pro` : sans elles l'app plante au démarrage
 (`Failed to create an instance of class androidx.work.impl.WorkDatabase`).
 
-JDK 17+ suffit. `.\gradlew.bat test` lance les 29 tests unitaires (export chiffré
-(portefeuilles, marchés, réglages), verrou, import, adresses, chiffrement, stockage, taux, fusion du
-snapshot, liste du leurre). Pas de lint. La CI (`.github/workflows/ci.yml`) exécute
-`testDebugUnitTest` sur chaque push et PR.
+JDK 17+ suffit. `.\gradlew.bat test` lance les 37 tests unitaires (export chiffré
+(portefeuilles, marchés, réglages), verrou, import tolérant, adresses, chiffrement, stockage, taux,
+fusion du snapshot, couverture des réglages, liste du leurre). Pas de lint. Un test instrumenté du
+Keystore (`app/src/androidTest`) se compile avec `.\gradlew.bat assembleDebugAndroidTest` mais ne
+tourne pas en CI. La CI (`.github/workflows/ci.yml`) exécute `testDebugUnitTest` et
+`assembleRelease` (R8) sur chaque push et PR.
 Vérification = build + installation sur l'émulateur
 (`%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), puis
 `adb install -r ...`, `adb shell am force-stop com.jclg.cryptowallettracker`.
@@ -62,7 +64,8 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
 - `data/Settings.kt` (`SharedPreferences` JSON chiffré) et `data/WalletStore.kt`
   (`filesDir/wallets.json` chiffré).
 - `data/StoreCrypto.kt` : chiffrement AES-GCM des fichiers de stockage, clé non exportable du
-  Keystore Android (`cwt-store`) ; les tests JVM injectent `PlainFileCrypto`.
+  Keystore Android (`cwt-store`) ; les tests JVM injectent `PlainFileCrypto` ou une clé AES via
+  `StoreCipher`, et `androidTest` exerce `KeystoreFileCrypto`.
 - `Wallet` stocke `coinId` + `source` ; les anciens fichiers 1.0 (`chain: ETHEREUM`) sont migrés au
   chargement via `Coins.fromLegacy`.
 
@@ -166,13 +169,16 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
 
 - Format d'échange export/import = `BackupPayload` (`wallets`, `markets`, `settings`) dans
   `data/Models.kt` ; `settings` = `SettingsPayload` (tout sauf verrou et jeu bis). Un ancien fichier
-  (liste de `WalletPayload` ou objet unique) reste lu. Le QR encode un seul `WalletPayload`.
+  (liste de `WalletPayload` ou objet unique) reste lu. Le décodage est tolérant : un portefeuille
+  ou des réglages illisibles n'empêchent pas d'importer le reste et sont signalés dans le rapport ;
+  un bundle sans portefeuille (marchés/réglages seuls) est reconnu. Le QR encode un seul
+  `WalletPayload`.
   `c` accepte encore les anciens noms `ETHEREUM`/`DECRED`/`MONERO`. Un export fichier avec code est
   chiffré en AES-GCM et préfixé `CWT1:` (`ExportCodec`) : l'import détecte le préfixe et demande le
   code. Le QR n'est jamais chiffré. En mode bis, l'export porte les marchés du jeu bis et les
   réglages partagés ; l'import les applique (marchés dans `bisHomeCharts`), sans message spécifique.
   Le verrou et le code bis restent exclus dans les deux cas.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.19`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.20`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.

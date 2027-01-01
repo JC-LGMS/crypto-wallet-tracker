@@ -17,6 +17,7 @@ import com.jclg.cryptowallettracker.ui.mergeSettings
 import com.jclg.cryptowallettracker.ui.resolveUnlock
 import com.jclg.cryptowallettracker.ui.validateImport
 import java.io.File
+import java.lang.reflect.Modifier
 import java.math.BigInteger
 import java.nio.file.Files
 import javax.crypto.spec.SecretKeySpec
@@ -102,7 +103,9 @@ class FormatsTest {
 
         val realWallets = WalletStore(File(dir, "wallets.json"), PlainFileCrypto)
         val bisWallets = WalletStore(File(dir, "bis-wallets.json"), PlainFileCrypto)
-        realWallets.save(listOf(Wallet(coinId = "bitcoin", address = "bc1qvrai")))
+        realWallets.save(
+            listOf(Wallet(coinId = "bitcoin", address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")),
+        )
         bisWallets.save(Bis.wallets)
         bisWallets.save(emptyList())
         assertEquals(1, realWallets.load().size)
@@ -303,6 +306,9 @@ class FormatsTest {
         assertTrue(forceTooSoon(1_059_999, 1_000_000))
         assertFalse(forceTooSoon(1_060_000, 1_000_000))
         assertFalse(forceTooSoon(1_000_000, null))
+        assertTrue(forceTooSoon(1_059_999, null, 1_000_000))
+        assertFalse(forceTooSoon(1_060_000, null, 1_000_000))
+        assertFalse(forceTooSoon(1_060_000, 1_000_000, 500_000))
     }
 
     @Test
@@ -388,4 +394,188 @@ class FormatsTest {
         assertEquals("key", merged.etherscanKey)
         assertTrue(mergeSettings(current, null, emptyList()).homeCharts.isEmpty())
     }
+
+    @Test
+    fun walletStoreEncryptsAndMigratesPlaintext() {
+        val dir = Files.createTempDirectory("cwt-cipher").toFile()
+        val crypto = CipherFileCrypto()
+        val wallet = Wallet(
+            id = "w1",
+            coinId = "bitcoin",
+            address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+        )
+        val store = WalletStore(File(dir, "wallets.json"), crypto)
+        assertTrue(store.save(listOf(wallet)))
+        assertTrue(StoreCipher.isEncrypted(File(dir, "wallets.json").readText()))
+        assertEquals(listOf(wallet), store.load())
+
+        val plain = File(dir, "plain-wallets.json")
+        plain.writeText("""[{"id":"w1","coinId":"bitcoin","address":"${wallet.address}"}]""")
+        assertEquals(listOf(wallet), WalletStore(plain, crypto).load())
+        assertTrue(StoreCipher.isEncrypted(plain.readText()))
+
+        val blocked = File(dir, "absent/wallets.json")
+        assertFalse(WalletStore(blocked, crypto).save(listOf(wallet)))
+    }
+
+    @Test
+    fun snapshotStoreEncryptsAndMigratesPlaintext() {
+        val dir = Files.createTempDirectory("cwt-snapshot-cipher").toFile()
+        val crypto = CipherFileCrypto()
+        val file = File(dir, "snapshot.json")
+        val store = SnapshotStore(file, crypto)
+        assertTrue(store.save(BalanceSnapshot(balances = mapOf("w" to BalanceEntry(1.5, 100)))))
+        assertTrue(StoreCipher.isEncrypted(file.readText()))
+        assertEquals(1.5, store.load().balances.getValue("w").amount, 0.0)
+
+        val plain = File(dir, "plain-snapshot.json")
+        plain.writeText("""{"balances":{"w":{"amount":2.0,"updatedAt":50}}}""")
+        val migrating = SnapshotStore(plain, crypto)
+        assertEquals(2.0, migrating.load().balances.getValue("w").amount, 0.0)
+        assertTrue(StoreCipher.isEncrypted(plain.readText()))
+
+        val blocked = File(dir, "absent/snapshot.json")
+        assertFalse(SnapshotStore(blocked, crypto).save(BalanceSnapshot()))
+    }
+
+    @Test
+    fun invalidStoredAddressIsSetAsideAndBadCopyCanBeRecovered() {
+        val dir = Files.createTempDirectory("cwt-addr").toFile()
+        val crypto = CipherFileCrypto()
+        val valid = """{"id":"ok","coinId":"bitcoin","address":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"}"""
+        val extra = """{"id":"extra","coinId":"bitcoin","address":"bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"}"""
+        val invalid = """{"id":"bad","coinId":"bitcoin","address":"pas une adresse"}"""
+        val file = File(dir, "wallets.json")
+        file.writeText(crypto.encrypt("[$valid,$invalid]"))
+        val store = WalletStore(file, crypto)
+        assertEquals(listOf("ok"), store.load().map { it.id })
+        assertEquals("wallets.json.bad", store.badCopy)
+
+        val bad = File(dir, "wallets.json.bad")
+        val firstBad = bad.readText()
+        // Relire le même fichier ne réécrit pas la copie (l'IV AES la rendrait différente).
+        store.load()
+        assertEquals(firstBad, bad.readText())
+
+        bad.writeText(crypto.encrypt("[$valid,$invalid,$extra]"))
+        assertEquals(listOf("ok", "extra"), store.readBadCopy().map { it.id })
+    }
+
+    @Test
+    fun backupWithoutWalletsStillDecodesMarketsAndSettings() {
+        val backup = BackupPayload(
+            wallets = emptyList(),
+            markets = listOf("bitcoin"),
+            settings = SettingsPayload(theme = ThemeMode.DARK),
+        )
+        val decoded = WalletCodec.decodeBackup(WalletCodec.encodeBackup(backup))!!
+        assertTrue(decoded.wallets.isEmpty())
+        assertEquals(listOf("bitcoin"), decoded.markets)
+        assertEquals(ThemeMode.DARK, decoded.settings!!.theme)
+
+        val noWalletsKey = WalletCodec.decodeBackup(
+            """{"markets":["ethereum"],"settings":{"currency":"USD"}}""",
+        )!!
+        assertTrue(noWalletsKey.wallets.isEmpty())
+        assertEquals(listOf("ethereum"), noWalletsKey.markets)
+        assertEquals(Currency.USD, noWalletsKey.settings!!.currency)
+    }
+
+    @Test
+    fun invalidEntriesDoNotBlockTheImport() {
+        val valid = """{"c":"bitcoin","a":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"}"""
+        val bundle = WalletCodec.decodeBackup(
+            """{"wallets":[$valid,{"a":"sans crypto"},{"c":"bitcoin","a":42}],""" +
+                """"markets":["bitcoin"],"settings":{"theme":"DARK","currency":"INCONNUE"}}""",
+        )!!
+        assertEquals(1, bundle.wallets.size)
+        assertEquals(listOf("bitcoin"), bundle.markets)
+        assertNull(bundle.settings)
+        assertEquals(3, bundle.rejected.size)
+
+        val legacy = WalletCodec.decodeBackup("""[$valid,{"c":42}]""")!!
+        assertEquals(1, legacy.wallets.size)
+        assertEquals(1, legacy.rejected.size)
+    }
+
+    @Test
+    fun viewKeyIsOnlyKeptForMonero() {
+        val btc = WalletPayload(
+            c = "bitcoin",
+            a = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+            v = "secret",
+        ).toWallet()!!
+        assertEquals("", btc.viewKey)
+        val viewKey = "0123456789abcdef".repeat(4)
+        val xmr = WalletPayload(
+            c = "monero",
+            a = "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A",
+            v = viewKey,
+        ).toWallet()!!
+        assertEquals(viewKey, xmr.viewKey)
+    }
+
+    @Test
+    fun settingsPayloadCoversEveryExportableSetting() {
+        val fields = fieldNames(Settings::class.java)
+        val exportable = fields.filterNot {
+            it == "homeCharts" || it.startsWith("lock") || it.startsWith("bis")
+        }.toSet()
+        assertEquals(exportable, fieldNames(SettingsPayload::class.java))
+        assertTrue(exportable.contains("theme"))
+    }
+
+    @Test
+    fun everyExportableSettingSurvivesBackupAndMerge() {
+        val source = Settings(
+            theme = ThemeMode.DARK,
+            currency = Currency.USD,
+            priceSource = PriceSource.BINANCE,
+            chartRanges = mapOf("bitcoin" to "Y5"),
+            backgroundSyncHours = 24,
+            notifyBalanceChange = true,
+            hideBalances = true,
+            etherscanKey = "ek",
+            beaconchainKey = "bk",
+        )
+        val current = Settings(
+            homeCharts = listOf("bitcoin"),
+            bisHomeCharts = listOf("solana"),
+            lockType = LockType.PIN,
+            lockSalt = "salt",
+            lockCodeHash = "hash",
+            bisCodeSalt = "bisSalt",
+            bisCodeHash = "bisHash",
+        )
+        val merged = mergeSettings(current, SettingsPayload.from(source), null)
+        val exportable = fieldNames(Settings::class.java).filterNot {
+            it == "homeCharts" || it.startsWith("lock") || it.startsWith("bis")
+        }
+        exportable.forEach { name ->
+            val field = Settings::class.java.getDeclaredField(name).apply { isAccessible = true }
+            assertEquals(name, field.get(source), field.get(merged))
+        }
+        assertEquals(current.lockType, merged.lockType)
+        assertEquals(current.lockSalt, merged.lockSalt)
+        assertEquals(current.lockCodeHash, merged.lockCodeHash)
+        assertEquals(current.bisCodeSalt, merged.bisCodeSalt)
+        assertEquals(current.bisCodeHash, merged.bisCodeHash)
+        assertEquals(current.homeCharts, merged.homeCharts)
+        assertEquals(current.bisHomeCharts, merged.bisHomeCharts)
+    }
+
+    private fun fieldNames(type: Class<*>): Set<String> =
+        type.declaredFields
+            .filterNot { Modifier.isStatic(it.modifiers) || it.isSynthetic }
+            .mapTo(mutableSetOf()) { it.name }
+}
+
+private class CipherFileCrypto(
+    private val key: SecretKeySpec = SecretKeySpec(ByteArray(32) { 7 }, "AES"),
+) : FileCrypto {
+    override fun encrypt(plain: String): String = StoreCipher.encrypt(plain, key)
+
+    override fun decrypt(stored: String): String = StoreCipher.decrypt(stored, key)
+
+    override fun isEncrypted(stored: String): Boolean = StoreCipher.isEncrypted(stored)
 }

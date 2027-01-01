@@ -15,9 +15,10 @@ comportement qui ne correspond pas à `AGENTS.md`, traduction, accessibilité.
    .\gradlew.bat test
    ```
 
-   et vérifier l'APK release : `.\gradlew.bat assembleRelease`. Il n'y a pas de
-   tests instrumentés ; la vérification finale se fait sur un appareil ou un
-   émulateur. La CI (`.github/workflows/ci.yml`) exécute `testDebugUnitTest`
+   et vérifier l'APK release : `.\gradlew.bat assembleRelease`. Un test
+   instrumenté du Keystore existe (`.\gradlew.bat assembleDebugAndroidTest`),
+   mais la vérification finale se fait sur un appareil ou un émulateur. La CI
+   (`.github/workflows/ci.yml`) exécute `testDebugUnitTest` et `assembleRelease`
    sur chaque push et pull request.
 3. Une seule modification par demande. Un correctif et une fonctionnalité dans
    le même commit ne peuvent pas être relus ni annulés séparément.

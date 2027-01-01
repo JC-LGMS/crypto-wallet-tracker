@@ -41,16 +41,16 @@ class SnapshotStore(private val file: File, private val crypto: FileCrypto) {
     }
 
     /** Fusionne avec l'état du disque : l'interface et le worker écrivent tous les deux. */
-    fun save(snapshot: BalanceSnapshot, keepBalances: Set<String>? = null) {
+    fun save(snapshot: BalanceSnapshot, keepBalances: Set<String>? = null): Boolean =
         synchronized(LOCK) {
             runCatching {
                 val merged = merge(parse(readRaw()), snapshot)
                 val pruned = if (keepBalances == null) merged
                 else merged.copy(balances = merged.balances.filterKeys { it in keepBalances })
                 write(crypto.encrypt(json.encodeToString(pruned)))
-            }
+                true
+            }.getOrDefault(false)
         }
-    }
 
     private fun readRaw(): String? = runCatching { file.readText() }.getOrNull()
 
@@ -96,11 +96,15 @@ object WalletCodec {
     fun decodeBackup(text: String): BackupPayload? {
         val element = runCatching { json.parseToJsonElement(text.trim()) }.getOrNull() ?: return null
         return when (element) {
-            is JsonArray -> runCatching { json.decodeFromJsonElement<List<WalletPayload>>(element) }
-                .getOrNull()?.let { BackupPayload(wallets = it) }
+            is JsonArray -> {
+                val rejected = mutableListOf<String>()
+                BackupPayload(wallets = decodeWallets(element, rejected), rejected = rejected)
+            }
 
-            is JsonObject -> if (element.containsKey("wallets")) {
-                runCatching { json.decodeFromJsonElement<BackupPayload>(element) }.getOrNull()
+            is JsonObject -> if (element.containsKey("wallets") ||
+                element.containsKey("markets") || element.containsKey("settings")
+            ) {
+                decodeBundle(element)
             } else {
                 runCatching { json.decodeFromJsonElement<WalletPayload>(element) }
                     .getOrNull()?.let { BackupPayload(wallets = listOf(it)) }
@@ -108,6 +112,43 @@ object WalletCodec {
 
             else -> null
         }
+    }
+
+    private fun decodeBundle(element: JsonObject): BackupPayload {
+        val rejected = mutableListOf<String>()
+        val wallets = when (val raw = element["wallets"]) {
+            null -> emptyList()
+            is JsonArray -> decodeWallets(raw, rejected)
+            else -> {
+                rejected += "Liste de portefeuilles illisible"
+                emptyList()
+            }
+        }
+        val markets = element["markets"]?.let { raw ->
+            runCatching { json.decodeFromJsonElement<List<String>>(raw) }.getOrNull()
+                ?: run {
+                    rejected += "Marchés ignorés : format non reconnu"
+                    null
+                }
+        }
+        val settings = element["settings"]?.let { raw ->
+            runCatching { json.decodeFromJsonElement<SettingsPayload>(raw) }.getOrNull()
+                ?: run {
+                    rejected += "Réglages ignorés : format non reconnu"
+                    null
+                }
+        }
+        return BackupPayload(wallets, markets, settings, rejected)
+    }
+
+    private fun decodeWallets(array: JsonArray, rejected: MutableList<String>): List<WalletPayload> {
+        val wallets = ArrayList<WalletPayload>(array.size)
+        array.forEachIndexed { index, item ->
+            val payload = runCatching { json.decodeFromJsonElement<WalletPayload>(item) }.getOrNull()
+            if (payload == null) rejected += "Portefeuille illisible (entrée ${index + 1})"
+            else wallets += payload
+        }
+        return wallets
     }
 
     /** Accepte un export fichier (liste) ou un QR code (objet unique). */

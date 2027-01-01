@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.jclg.cryptowallettracker.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jclg.cryptowallettracker.BuildConfig
@@ -62,21 +64,41 @@ fun SettingsScreen(
     onNotify: (Boolean) -> Unit,
     onLock: (LockType, String) -> Unit,
     onBisCode: (String) -> Unit,
-    onEtherscanKey: (String) -> Unit,
-    onBeaconchainKey: (String) -> Unit,
+    onApiKeys: (String, String) -> Unit,
 ) {
     var currencyDialog by remember { mutableStateOf(false) }
     var lockSetup by remember { mutableStateOf<LockType?>(null) }
     var lockSetupForBis by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
-
+    var etherscanKey by remember(state.settings.etherscanKey) {
+        mutableStateOf(state.settings.etherscanKey)
+    }
+    var beaconchainKey by remember(state.settings.beaconchainKey) {
+        mutableStateOf(state.settings.beaconchainKey)
+    }
+    var etherscanFocused by remember { mutableStateOf(false) }
+    var beaconchainFocused by remember { mutableStateOf(false) }
+    val keysChanged = etherscanKey.trim() != state.settings.etherscanKey ||
+        beaconchainKey.trim() != state.settings.beaconchainKey
+    fun commitKeys() {
+        if (keysChanged) onApiKeys(etherscanKey, beaconchainKey)
+    }
+    BackHandler {
+        commitKeys()
+        onBack()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Réglages") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = {
+                            commitKeys()
+                            onBack()
+                        },
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
                     }
                 },
@@ -171,19 +193,32 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
-                    value = state.settings.etherscanKey,
-                    onValueChange = onEtherscanKey,
+                    value = etherscanKey,
+                    onValueChange = { etherscanKey = it },
                     label = { Text("Clé API Etherscan") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (etherscanFocused && !focus.isFocused) commitKeys()
+                            etherscanFocused = focus.isFocused
+                        },
                 )
                 OutlinedTextField(
-                    value = state.settings.beaconchainKey,
-                    onValueChange = onBeaconchainKey,
+                    value = beaconchainKey,
+                    onValueChange = { beaconchainKey = it },
                     label = { Text("Clé API beaconcha.in") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (beaconchainFocused && !focus.isFocused) commitKeys()
+                            beaconchainFocused = focus.isFocused
+                        },
                 )
+                TextButton(onClick = { commitKeys() }, enabled = keysChanged) {
+                    Text("Enregistrer les clés")
+                }
 
                 SectionTitle("Sécurité")
                 Text(
@@ -236,7 +271,7 @@ fun SettingsScreen(
                                 when {
                                     bis -> "Appuyez pour changer"
                                     !state.settings.lockEnabled -> "Activez d'abord un PIN ou un schéma"
-                                    state.settings.bisEnabled -> "Défini — ouvre 4 portefeuilles factices"
+                                    state.settings.bisEnabled -> "Défini — ouvre 4 autres portefeuilles"
                                     else -> "Aucun"
                                 },
                                 style = MaterialTheme.typography.labelSmall,

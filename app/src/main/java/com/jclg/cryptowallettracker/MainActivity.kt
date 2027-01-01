@@ -81,7 +81,7 @@ class MainActivity : FragmentActivity() {
 
     private val vm: AppViewModel by lazy { ViewModelProvider(this)[AppViewModel::class.java] }
     private var pendingExportCode = ""
-    /** Vrai si la session affichait les données factices ; restauré avant le premier rendu. */
+    /** Vrai si la session affichait le jeu de leurre ; restauré avant le premier rendu. */
     var bisSession = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -310,7 +310,7 @@ private fun App(vm: AppViewModel, state: UiState) {
             verify = { code -> resolveUnlock(code, state.settings) },
             onBiometric = if (canUseDeviceLock) {
                 {
-                    // L'empreinte ou le visage ouvre uniquement les données factices.
+                    // L'empreinte ou le visage ouvre uniquement le jeu de portefeuilles de leurre.
                     activity?.promptDeviceUnlock {
                         bis = true
                         vm.setBisMode(true)
@@ -388,8 +388,7 @@ private fun App(vm: AppViewModel, state: UiState) {
                     }
                 },
                 onBisCode = vm::setBisCode,
-                onEtherscanKey = vm::setEtherscanKey,
-                onBeaconchainKey = vm::setBeaconchainKey,
+                onApiKeys = vm::setApiKeys,
             )
 
             route == "about" -> AboutScreen(onBack = { route = "settings" })
@@ -522,7 +521,9 @@ private fun App(vm: AppViewModel, state: UiState) {
             onDismissRequest = vm::clearStorageError,
             title = { DialogTitle("Portefeuilles illisibles", vm::clearStorageError) },
             text = { Text(state.storageError) },
-            confirmButton = {},
+            confirmButton = {
+                Button(onClick = vm::restoreBadCopy) { Text("Restaurer la copie") }
+            },
         )
     }
 

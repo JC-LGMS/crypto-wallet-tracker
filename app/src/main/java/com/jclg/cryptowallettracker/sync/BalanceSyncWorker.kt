@@ -81,7 +81,7 @@ class BalanceSyncWorker(
 
         previous.balances.forEach { (id, entry) -> balances.putIfAbsent(id, entry) }
         balances.keys.retainAll(wallets.mapTo(HashSet()) { it.id })
-        store.save(
+        val saved = store.save(
             BalanceSnapshot(
                 balances = balances,
                 markets = previous.markets + quotes?.markets.orEmpty(),
@@ -91,7 +91,7 @@ class BalanceSyncWorker(
         )
 
         // En session leurre, une notification révélerait les vrais portefeuilles.
-        if (changes.isNotEmpty() && settings.notifyBalanceChange && !settingsStore.bisSession()) {
+        if (saved && changes.isNotEmpty() && settings.notifyBalanceChange && !settingsStore.bisSession()) {
             notifyChanges(context, changes)
         }
         return Result.success()
