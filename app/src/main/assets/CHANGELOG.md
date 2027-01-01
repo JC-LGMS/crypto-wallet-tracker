@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 1.23 - 2027-01-01
+
+- Libellés : la source Ethereum s'appelle désormais « Blockscout / Routescan » ; la page À propos
+  précise Routescan (utilisé sans clé Blockscout) et les clés API facultatives.
+
 ## 1.22 - 2027-01-01
 
 - Réglages › Clés API : champ « Clé API Blockscout » facultatif. Avec une clé gratuite

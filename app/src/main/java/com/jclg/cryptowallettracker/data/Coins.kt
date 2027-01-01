@@ -33,7 +33,7 @@ enum class PriceSource(val label: String, val detail: String) {
 @Serializable
 enum class SourceId(val label: String, val history: Boolean) {
     EVM_RPC("RPC public Ethereum", false),
-    BLOCKSCOUT("Blockscout", true),
+    BLOCKSCOUT("Blockscout / Routescan", true),
     ETHERSCAN("etherscan.io", false),
     BEACONCHAIN("beaconcha.in", false),
     MEMPOOL("mempool.space", true),

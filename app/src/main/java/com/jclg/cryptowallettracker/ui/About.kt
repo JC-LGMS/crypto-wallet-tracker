@@ -82,7 +82,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text("Les principes", style = MaterialTheme.typography.titleMedium)
             Bullet("Aucune clé de dépense, aucun mot de passe : des adresses publiques (et une clé d'affichage en lecture seule pour Monero).")
             Bullet("Les données restent sur le téléphone (fichier JSON local) ; l'application ne crée aucun compte.")
-            Bullet("Les soldes sont lus dans des API publiques, sans clé, et chaque portefeuille indique sa source.")
+            Bullet("Les soldes sont lus dans des API publiques (souvent sans clé ; les clés facultatives sont dans Réglages › Clés API), et chaque portefeuille indique sa source.")
             Bullet("Les montants sont convertis à la devise choisie à partir des cours USD et d'un taux de change.")
             Bullet("Monero est en lecture seule via une clé d'affichage : elle ne permet pas de dépenser.")
 
@@ -90,7 +90,7 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Text("Sources de données", style = MaterialTheme.typography.titleMedium)
             Bullet("Cours et graphiques : CoinGecko (Binance et Kraken pour les longues périodes).")
-            Bullet("Soldes : RPC Ethereum/BSC/Avalanche, Blockscout, mempool.space, Blockstream, Ripple, Solana, Dogechain, Koios, TronGrid, Horizon, litecoinspace, toncenter, dcrdata, LWS Monero.")
+            Bullet("Soldes : RPC Ethereum/BSC/Avalanche, Blockscout (ou Routescan sans clé), mempool.space, Blockstream, Ripple, Solana, Dogechain, Koios, TronGrid, Horizon, litecoinspace, toncenter, dcrdata, LWS Monero.")
             Bullet("Aucune garantie de disponibilité : ces services sont gratuits et publics.")
         }
     }

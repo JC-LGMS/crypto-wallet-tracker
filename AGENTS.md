@@ -140,8 +140,9 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   Alternative Binance `ticker/price`.
 - Graphiques : CoinGecko `market_chart` (≤ 365 j), Binance `klines` (2 ans/5 ans/max),
   Kraken `OHLC` en secours (XMR, DCR).
-- Soldes : RPC Ethereum/BSC/Avalanche/Polygon/Arbitrum/Optimism (dont `balanceOf` ERC-20), Blockscout
-  (solde et historique Ethereum via l'API officielle `api.blockscout.com` si `Settings.blockscoutKey`
+- Soldes : RPC Ethereum/BSC/Avalanche/Polygon/Arbitrum/Optimism (dont `balanceOf` ERC-20),
+  Blockscout / Routescan (solde et historique Ethereum via l'API officielle `api.blockscout.com`
+  si `Settings.blockscoutKey`
   est renseignée, sinon via l'API Routescan compatible Etherscan sans clé : l'API publique Blockscout
   est protégée par Cloudflare), mempool.space, Blockstream, Ripple `s1.ripple.com`, Solana RPC,
   dogechain.info, Koios, TronGrid, Horizon, litecoinspace.org (API mempool), toncenter, dcrdata,
@@ -183,7 +184,7 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   code. Le QR n'est jamais chiffré. En mode bis, l'export porte les marchés du jeu bis et les
   réglages partagés ; l'import les applique (marchés dans `bisHomeCharts`), sans message spécifique.
   Le verrou et le code bis restent exclus dans les deux cas.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.22`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.23`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.
