@@ -564,6 +564,54 @@ class FormatsTest {
         assertEquals(current.bisHomeCharts, merged.bisHomeCharts)
     }
 
+    @Test
+    fun routescanBalanceParsesWeiAndReportsErrors() {
+        assertEquals(
+            1.5,
+            Balances.parseRoutescanBalance("""{"status":"1","message":"OK","result":"1500000000000000000"}"""),
+            0.0,
+        )
+        assertThrows(IllegalStateException::class.java) {
+            Balances.parseRoutescanBalance("""{"status":"0","message":"NOTOK","result":"rate limited"}""")
+        }
+    }
+
+    @Test
+    fun routescanHistorySignsSentAndReceivedTransactions() {
+        val address = "0x71ee6a81718fe1240cd24f43752145d4cce44e2c"
+        val json = """{"status":"1","message":"OK","result":[""" +
+            """{"hash":"0xaaa","from":"$address","to":"0xbbb","value":"1000000000000000000","timeStamp":"1798785203"},""" +
+            """{"hash":"0xbbb","from":"0xccc","to":"$address","value":"2500000000000000000","timeStamp":"1798781435"}""" +
+            """]}"""
+        val page = Balances.parseRoutescanTxs(json, address)
+        assertEquals(2, page.txs.size)
+        assertEquals(-1.0, page.txs[0].amount!!, 0.0)
+        assertEquals(2.5, page.txs[1].amount!!, 0.0)
+        assertEquals("ETH", page.txs[0].symbol)
+        assertEquals(1798785203_000L, page.txs[0].timeMillis)
+        assertEquals("https://eth.blockscout.com/tx/0xaaa", page.txs[0].explorerUrl)
+        assertFalse(page.hasMore)
+
+        val noTx = Balances.parseRoutescanTxs(
+            """{"status":"0","message":"NOTOK","result":"No transactions found"}""",
+            address,
+        )
+        assertTrue(noTx.txs.isEmpty())
+        assertThrows(IllegalStateException::class.java) {
+            Balances.parseRoutescanTxs(
+                """{"status":"0","message":"NOTOK","result":"rate limited"}""",
+                address,
+            )
+        }
+
+        val many = (1..21).joinToString(",") {
+            """{"hash":"0x$it","from":"$address","to":"0xbbb","value":"1","timeStamp":"1"}"""
+        }
+        val page2 = Balances.parseRoutescanTxs("""{"status":"1","result":[$many]}""", address)
+        assertEquals(20, page2.txs.size)
+        assertTrue(page2.hasMore)
+    }
+
     private fun fieldNames(type: Class<*>): Set<String> =
         type.declaredFields
             .filterNot { Modifier.isStatic(it.modifiers) || it.isSynthetic }

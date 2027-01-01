@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 1.21 - 2027-01-01
+
+- Ethereum : l'API Blockscout renvoie désormais un défi Cloudflare (HTTP 403). Le solde et
+  l'historique passent par l'API Routescan compatible, sans clé ; le lien vers l'explorateur
+  Blockscout reste inchangé.
+
 ## 1.20 - 2027-01-01
 
 - Import : un export sans portefeuille (marchés et réglages seuls) est accepté ; une entrée de

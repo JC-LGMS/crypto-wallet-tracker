@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -21,6 +20,9 @@ import java.math.BigInteger
 object Balances {
     private val json = Json { ignoreUnknownKeys = true }
     private const val ETH_RPC = "https://ethereum-rpc.publicnode.com"
+    // L'API Blockscout renvoie désormais un défi Cloudflare ; Routescan la remplace sans clé.
+    private const val ROUTESCAN_ETH =
+        "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api"
 
     suspend fun balance(
         wallet: Wallet,
@@ -36,7 +38,7 @@ object Balances {
             SourceId.ERC20_RPC ->
                 evmBalance(ETH_RPC, wallet.address, coin.contract, coin.decimals)
 
-            SourceId.BLOCKSCOUT -> blockscoutBalance(wallet.address)
+            SourceId.BLOCKSCOUT -> routescanBalance(wallet.address)
             SourceId.ETHERSCAN -> etherscanBalance(wallet.address, etherscanKey)
             SourceId.BEACONCHAIN -> beaconchainBalance(wallet.address, beaconchainKey)
             SourceId.MEMPOOL -> mempoolBalance("https://mempool.space", wallet.address)
@@ -67,7 +69,7 @@ object Balances {
 
     suspend fun history(wallet: Wallet): HistoryPage = withContext(Dispatchers.IO) {
         when (wallet.sourceOrFirst) {
-            SourceId.BLOCKSCOUT -> blockscoutTxs(wallet.address)
+            SourceId.BLOCKSCOUT -> routescanTxs(wallet.address)
             SourceId.MEMPOOL -> btcTxs("https://mempool.space", wallet.address)
             SourceId.BLOCKSTREAM -> btcTxs("https://blockstream.info", wallet.address)
             SourceId.DCRDATA -> dcrTxs(wallet.address)
@@ -94,12 +96,17 @@ object Balances {
         return root
     }
 
-    private suspend fun blockscoutBalance(address: String): Double {
-        val root = json.parseToJsonElement(
-            Net.get("https://eth.blockscout.com/api/v2/addresses/$address"),
-        ).jsonObject
-        val wei = root["coin_balance"]?.jsonPrimitive?.contentOrNull?.toBigIntegerOrNull()
-            ?: error("adresse refusée par Blockscout")
+    private suspend fun routescanBalance(address: String): Double = parseRoutescanBalance(
+        Net.get("$ROUTESCAN_ETH?module=account&action=balance&address=$address&tag=latest"),
+    )
+
+    internal fun parseRoutescanBalance(text: String): Double {
+        val root = json.parseToJsonElement(text).jsonObject
+        val result = root["result"]?.jsonPrimitive?.contentOrNull
+        if (root["status"]?.jsonPrimitive?.contentOrNull != "1") {
+            error(result ?: "réponse Routescan invalide")
+        }
+        val wei = result?.toBigIntegerOrNull() ?: error("solde Routescan illisible")
         return BigDecimal(wei).movePointLeft(18).toDouble()
     }
 
@@ -132,27 +139,38 @@ object Balances {
         return ether.toDoubleOrNull() ?: error("solde beaconcha.in illisible")
     }
 
-    private suspend fun blockscoutTxs(address: String): HistoryPage {
-        val root = json.parseToJsonElement(
-            Net.get("https://eth.blockscout.com/api/v2/addresses/$address/transactions"),
-        ).jsonObject
-        val txs = root["items"]?.jsonArray.orEmpty().take(20).mapNotNull { element ->
+    private suspend fun routescanTxs(address: String): HistoryPage = parseRoutescanTxs(
+        Net.get(
+            "$ROUTESCAN_ETH?module=account&action=txlist&address=$address" +
+                "&page=1&offset=21&sort=desc",
+        ),
+        address,
+    )
+
+    internal fun parseRoutescanTxs(text: String, address: String): HistoryPage {
+        val root = json.parseToJsonElement(text).jsonObject
+        val result = root["result"]
+        if (root["status"]?.jsonPrimitive?.contentOrNull != "1" && result !is JsonArray) {
+            val message = result?.jsonPrimitive?.contentOrNull ?: "réponse Routescan invalide"
+            if (!message.contains("No transactions", ignoreCase = true)) error(message)
+        }
+        val items = (result as? JsonArray).orEmpty()
+        val txs = items.mapNotNull { element ->
             val o = element.jsonObject
             val hash = o["hash"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val from = o["from"]?.jsonObject?.get("hash")?.jsonPrimitive?.contentOrNull
+            val from = o["from"]?.jsonPrimitive?.contentOrNull
             val sent = from.equals(address, ignoreCase = true)
             val wei = o["value"]?.jsonPrimitive?.content?.toBigIntegerOrNull() ?: BigInteger.ZERO
             val amount = BigDecimal(wei).movePointLeft(18).toDouble()
             Tx(
                 id = hash,
-                timeMillis = parseIso(o["timestamp"]?.jsonPrimitive?.contentOrNull),
+                timeMillis = (o["timeStamp"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L) * 1000,
                 amount = if (sent) -amount else amount,
                 symbol = "ETH",
                 explorerUrl = "https://eth.blockscout.com/tx/$hash",
             )
         }
-        val next = root["next_page_params"]
-        return HistoryPage(txs, hasMore = next != null && next !is JsonNull)
+        return HistoryPage(txs.take(20), hasMore = txs.size > 20)
     }
 
     // ---------- Autres chaînes (API publiques) ----------

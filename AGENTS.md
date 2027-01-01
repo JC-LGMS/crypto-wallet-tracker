@@ -20,7 +20,7 @@ mises à jour. Les règles R8 indispensables à kotlinx.serialization **et à Wo
 `app/proguard-rules.pro` : sans elles l'app plante au démarrage
 (`Failed to create an instance of class androidx.work.impl.WorkDatabase`).
 
-JDK 17+ suffit. `.\gradlew.bat test` lance les 37 tests unitaires (export chiffré
+JDK 17+ suffit. `.\gradlew.bat test` lance les 39 tests unitaires (export chiffré
 (portefeuilles, marchés, réglages), verrou, import tolérant, adresses, chiffrement, stockage, taux,
 fusion du snapshot, couverture des réglages, liste du leurre). Pas de lint. Un test instrumenté du
 Keystore (`app/src/androidTest`) se compile avec `.\gradlew.bat assembleDebugAndroidTest` mais ne
@@ -140,9 +140,11 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   Alternative Binance `ticker/price`.
 - Graphiques : CoinGecko `market_chart` (≤ 365 j), Binance `klines` (2 ans/5 ans/max),
   Kraken `OHLC` en secours (XMR, DCR).
-- Soldes : RPC Ethereum/BSC/Avalanche/Polygon/Arbitrum/Optimism (dont `balanceOf` ERC-20), Blockscout,
-  mempool.space, Blockstream, Ripple `s1.ripple.com`, Solana RPC, dogechain.info, Koios, TronGrid,
-  Horizon, litecoinspace.org (API mempool), toncenter, dcrdata, LWS Monero.
+- Soldes : RPC Ethereum/BSC/Avalanche/Polygon/Arbitrum/Optimism (dont `balanceOf` ERC-20), Blockscout
+  (solde et historique Ethereum via l'API Routescan compatible Etherscan, sans clé : l'API Blockscout
+  est protégée par Cloudflare), mempool.space, Blockstream, Ripple `s1.ripple.com`, Solana RPC,
+  dogechain.info, Koios, TronGrid, Horizon, litecoinspace.org (API mempool), toncenter, dcrdata,
+  LWS Monero.
 - Chaînes suivies via leur API publique : NEAR (`rpc.mainnet.near.org`), Algorand (Algonode),
   Cosmos (`cosmos-rest.publicnode.com`, denom `uatom`), Hedera (mirrornode), Stacks (Hiro),
   VeChain (`mainnet.vechain.org/accounts`), Aptos (`fullnode.mainnet.aptoslabs.com`), Filecoin
@@ -178,7 +180,7 @@ Un seul module `:app`, aucune DI, aucune lib de navigation : `MainActivity.kt` g
   code. Le QR n'est jamais chiffré. En mode bis, l'export porte les marchés du jeu bis et les
   réglages partagés ; l'import les applique (marchés dans `bisHomeCharts`), sans message spécifique.
   Le verrou et le code bis restent exclus dans les deux cas.
-- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.20`, centrée sur l'accueil)
+- Version : `val appVersionName` dans `app/build.gradle.kts` (affichée `v1.21`, centrée sur l'accueil)
   **et** entrée dans `app/src/main/assets/CHANGELOG.md` (les `#` Markdown sont retirés à l'affichage).
 - `versionCode` à incrémenter en même temps.
 - Montants en `Double` à l'affichage ; conversions wei/atoms/drops via `BigDecimal`.
